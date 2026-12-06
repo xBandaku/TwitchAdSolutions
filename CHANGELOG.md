@@ -1,3 +1,11 @@
+## v68.5.52 (2026-12-06)
+
+- Expose VAFT's four recovery options (`alignBackupSequence`, `keepBackupSessions`, `untrackedReload`, and `unhookedPageReload`) with descriptions under Advanced recovery settings in the settings dialog.
+- Add a collapsible **Recent playback improvements** summary to the VAFT and video-swap-new settings dialogs, add `:focus-visible` styling to `<summary>` toggles, and collapse empty status feedback spacing.
+- Switch GitHub CodeQL scanning to Advanced setup (`.github/workflows/codeql.yml`) with `.github/codeql/codeql-config.yml` excluding `**/*-ublock-origin.js` so CodeQL no longer reports JS syntax warnings on uBlock Origin's line-1 resource header.
+- Evidence classification: synthetic edge case (settings UI and browser fixture coverage) and repository-only change (CodeQL workflow configuration). Verification uses the offline browser fixture suite (`tests/browser.spec.js`), Node test suite, and ESLint.
+- Versions — VAFT 68.5.52 (internal 137), video-swap-new 1.101 (internal 69). Other script versions are unchanged.
+
 ## v68.5.51 (2026-12-06)
 
 - Keep VAFT and video-swap-new media requests playable if rewriting a readable playlist fails. The player receives the original response. Interrupted reads and canceled requests still reject.
