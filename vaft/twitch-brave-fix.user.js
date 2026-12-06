@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (twitch-brave-fix)
 // @namespace    https://github.com/ryanbr/TwitchAdSolutions
-// @version      1.3.7
+// @version      1.3.8
 // @description  Bypass Brave fingerprint detection on Twitch GQL/integrity requests by retrying via GM_xmlHttpRequest with header spoofs (Sec-Ch-Ua brand rewrite from Brave to Google Chrome with synthetic fallback when userAgentData hidden, Sec-Ch-Ua-Platform, Sec-Ch-Ua-Mobile, Firefox User-Agent, explicit Origin/Referer, Accept-Language). Also hides navigator.brave and rebrands navigator.userAgentData.brands / getHighEntropyValues from "Brave" to "Google Chrome" so Twitch JS can't preemptively flag the session. Per-request retry: each interceptable request goes native first, retries explicit integrity rejections via GM xhr only when the entire response has no data or ordinary GraphQL errors — fixes occasional fingerprint-driven failures (e.g. Brave login on www.twitch.tv) without paying the GM xhr tax on every successful request. Companion to vaft / video-swap-new. A uBlock Origin scriptlet variant (twitch-brave-fix-ublock-origin.js) is also available but covers JS-surface spoofs only — the GM xhr header-retry path is userscript-exclusive (Tampermonkey / Violentmonkey / Greasemonkey 4+).
 // @updateURL    https://github.com/xBandaku/TwitchAdSolutions/raw/master/vaft/twitch-brave-fix.user.js
 // @downloadURL  https://github.com/xBandaku/TwitchAdSolutions/raw/master/vaft/twitch-brave-fix.user.js
@@ -27,8 +27,8 @@
         if (_clipHost === 'clips.twitch.tv' || /^\/[^/]+\/clip\/[^/]+/.test(_clipPath)) return;
     }
     'use strict';
-    const ourVersion = 11;
-    console.log('[TwitchBraveFix] v1.3.7 loading');
+    const ourVersion = 12;
+    console.log('[TwitchBraveFix] v1.3.8 loading');
     if (typeof window.twitchBraveFixRetryVersion !== 'undefined' && window.twitchBraveFixRetryVersion >= ourVersion) {
         console.log('[TwitchBraveFix] CONFLICT: skipped — another instance already active (v' + window.twitchBraveFixRetryVersion + ')');
         return;
@@ -201,8 +201,13 @@
     }
 
     function gmRespToFetchResp(gmResp) {
-        return new Response(gmResp.responseText || '', {
-            status: gmResp.status || 0,
+        const status = gmResp.status || 0;
+        if (!(status >= 200 && status <= 599)) {
+            throw new Error('GM response carries no usable HTTP status (' + status + ')');
+        }
+        const body = [204, 205, 304].includes(status) ? null : gmResp.responseText || '';
+        return new Response(body, {
+            status,
             statusText: gmResp.statusText || '',
             headers: parseRawHeaders(gmResp.responseHeaders),
         });

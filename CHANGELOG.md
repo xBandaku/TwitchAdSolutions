@@ -1,4 +1,15 @@
-## Unreleased
+## v68.5.51 (2026-12-06)
+
+- Keep VAFT and video-swap-new media requests playable if rewriting a readable playlist fails. The player receives the original response. Interrupted reads and canceled requests still reject.
+- Escape header values and settings when generating VAFT and video-swap-new workers. Preserve VAFT volume changes made with FrankerFaceZ’s scroll wheel across a reload while keeping volume changes in other tabs isolated.
+- Match video-swap-new backup renditions by exact URL, including query strings, so the merged master advertises the selected backup URL and codec. Optional playlist requests now have an eight-second deadline covering headers and body reads.
+- Preserve bodyless HTTP responses in the video-swap-new worker relay and the Brave userscript retry. A failed Brave transport still returns the original response.
+- Reconnect strip’s banner after Twitch rebuilds the player and skip duplicate text updates. Remove the bare `//` line in the VAFT uBlock Origin scriptlet that could block unrelated requests if added under Filter lists. Install it through `userResourcesLocation`.
+- Add 148 captured playlist polls across three midroll replays. The fixtures cover a two-ad break, segment URL rotation, and opening a page during a break. Verification uses recorded playlists and offline browser fixtures.
+- Thanks to [ryanbr](https://github.com/ryanbr) and the upstream contributors for the fixes and captured fixtures.
+- Versions — VAFT 68.5.51 (internal 136), video-swap-new 1.100 (internal 68), strip 1.15 (internal 32), Brave userscript 1.3.8 (internal 12).
+
+## v68.5.50 (2026-12-05)
 
 - VAFT and video-swap-new no longer treat `twitch-trigger` and `twitch-maf-ad` as ad signifiers; both are recorded as known non-ad metadata instead. Their exact patterns were a latent false positive if Twitch placed `CLASS` before `ID`. The captured playlists here put `ID` first, so that ordering does not trigger today; upstream's larger playlist scan found `twitch-trigger` on every one of 4,664 polls and `twitch-maf-ad` on 1,310 of 4,603 clean polls. Evidence classification: synthetic edge case (preventive hardening); no captured or live playlist in this repository exercises the `CLASS`-before-`ID` path, so an actual false-positive playback path is not observed.
 - Validation: the synthetic class-first regression fails before the fix and passes after it in both scripts and formats; clean captured-playlist tests, the Node suite, and lint pass. No live playback validation is claimed.

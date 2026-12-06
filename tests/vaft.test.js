@@ -1326,14 +1326,16 @@ for (const file of files) {
     test('synthetic resilience: ' + file + ' rejects media and master playlist failures', async () => {
         for (const url of ['https://fixture.invalid/live.m3u8', 'https://usher.ttvnw.net/api/channel/hls/fixture.m3u8?token=fixture']) {
             const bodyError = new Error('fixture body failed');
-            const { context } = harness(file, { fetch: async () => ({ status: 200, text: async () => { throw bodyError; } }) });
+            const { context } = harness(file, { fetch: async () => new Response(new ReadableStream({
+                start(controller) { controller.error(bodyError); }
+            })) });
             context.hookWorkerFetch();
-            await assert.rejects(context.fetch(url), bodyError);
+            await assert.rejects(context.fetch(url), error => error === bodyError);
         }
-        const { context } = harness(file, { fetch: async () => new Response(clean) });
-        context.processM3U8 = async () => { throw new Error('fixture parser failed'); };
+        const networkError = new TypeError('fixture fetch failed');
+        const { context } = harness(file, { fetch: async () => { throw networkError; } });
         context.hookWorkerFetch();
-        await assert.rejects(context.fetch('https://fixture.invalid/live.m3u8'), /fixture parser failed/);
+        await assert.rejects(context.fetch('https://fixture.invalid/live.m3u8'), error => error === networkError);
         const response = new Response('unavailable', { status: 503 });
         const failed = harness(file, { fetch: async () => response }).context;
         failed.hookWorkerFetch();

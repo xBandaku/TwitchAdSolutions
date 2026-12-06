@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (strip) - BAD, DON'T USE THIS
 // @namespace    https://github.com/ryanbr/TwitchAdSolutions
-// @version      1.14
+// @version      1.15
 // @description  Multiple solutions for blocking Twitch ads (strip)
 // @updateURL    https://github.com/xBandaku/TwitchAdSolutions/raw/master/strip/strip.user.js
 // @downloadURL  https://github.com/xBandaku/TwitchAdSolutions/raw/master/strip/strip.user.js
@@ -13,7 +13,7 @@
 // ==/UserScript==
 (function() {
     'use strict';
-    const ourTwitchAdSolutionsVersion = 31;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 32;// Used to prevent conflicts with outdated versions of the scripts
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
         console.log("skipping strip as there's another script active. ourVersion:" + ourTwitchAdSolutionsVersion + " activeVersion:" + window.twitchAdSolutionsVersion);
         window.twitchAdSolutionsVersion = ourTwitchAdSolutionsVersion;
@@ -147,12 +147,15 @@
                     if (e.data.key == 'ReloadPlayer') {
                         reloadTwitchPlayer();
                     } else if (e.data.key == 'UpdateAdBlockBannerStripping') {
-                        if (adBlockDiv == null) {
+                        if (adBlockDiv == null || !adBlockDiv.isConnected) {
                             adBlockDiv = getAdBlockDiv();
                         }
                         if (adBlockDiv != null) {
                             if (e.data.isStrippingAdSegments) {
-                                adBlockDiv.P.textContent = 'Stripping' + (e.data.isMidroll ? ' midroll' : '') + ' ads' + (e.data.numStrippedAdSegments > 0 ? ` (${e.data.numStrippedAdSegments})` : '');
+                                const bannerText = 'Stripping' + (e.data.isMidroll ? ' midroll' : '') + ' ads' + (e.data.numStrippedAdSegments > 0 ? ` (${e.data.numStrippedAdSegments})` : '');
+                                if (adBlockDiv.P.textContent !== bannerText) {
+                                    adBlockDiv.P.textContent = bannerText;
+                                }
                                 adBlockDiv.style.display = 'block';
                             } else {
                                 adBlockDiv.style.display = 'none';

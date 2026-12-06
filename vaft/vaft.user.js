@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (vaft)
 // @namespace    https://github.com/ryanbr/TwitchAdSolutions
-// @version      68.5.50
+// @version      68.5.51
 // @description  Multiple solutions for blocking Twitch ads (vaft)
 // @updateURL    https://github.com/xBandaku/TwitchAdSolutions/raw/master/vaft/vaft.user.js
 // @downloadURL  https://github.com/xBandaku/TwitchAdSolutions/raw/master/vaft/vaft.user.js
@@ -48,7 +48,7 @@
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 135;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 136;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'userscript';
     tasLog('[AD DEBUG] TwitchAdSolutions vaft v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
@@ -447,12 +447,12 @@
                     KeepBackupSessions = ${KeepBackupSessions};
                     BackupSwapFirst = ${BackupSwapFirst};
                     DisableAdSpoofing = ${DisableAdSpoofing};
-                    ForceAccessTokenPlayerType = '${ForceAccessTokenPlayerType}';
-                    GQLDeviceID = ${GQLDeviceID ? "'" + GQLDeviceID + "'" : null};
-                    AuthorizationHeader = ${AuthorizationHeader ? "'" + AuthorizationHeader + "'" : undefined};
-                    ClientIntegrityHeader = ${ClientIntegrityHeader ? "'" + ClientIntegrityHeader + "'" : null};
-                    ClientVersion = ${ClientVersion ? "'" + ClientVersion + "'" : null};
-                    ClientSession = ${ClientSession ? "'" + ClientSession + "'" : null};
+                    ForceAccessTokenPlayerType = ${JSON.stringify(ForceAccessTokenPlayerType)};
+                    GQLDeviceID = ${GQLDeviceID ? JSON.stringify(GQLDeviceID) : null};
+                    AuthorizationHeader = ${AuthorizationHeader ? JSON.stringify(AuthorizationHeader) : undefined};
+                    ClientIntegrityHeader = ${ClientIntegrityHeader ? JSON.stringify(ClientIntegrityHeader) : null};
+                    ClientVersion = ${ClientVersion ? JSON.stringify(ClientVersion) : null};
+                    ClientSession = ${ClientSession ? JSON.stringify(ClientSession) : null};
                     self.addEventListener('message', function(e) {
                         if (e.data.key == 'UpdateClientVersion') {
                             ClientVersion = e.data.value;
@@ -680,20 +680,19 @@
                 if (!parsedRequestUrl.pathname.includes('/channel/hls/') && (StreamInfosByUrl[url] || parsedRequestUrl.pathname.endsWith('.m3u8'))) {
                     const requestedStream = StreamInfosByUrl[url];
                     const requestId = requestedStream ? ++requestedStream.PlaylistRequestSequence : 0;
-                    return new Promise(function(resolve, reject) {
-                        const processAfter = async function(response) {
-                            if (response.status === 200) {
-                                resolve(new Response(await processM3U8(url, resolvePlaylistUrls(await response.text(), response.url || url), realFetch, requestId, requestedStream)));
-                            } else {
-                                resolve(response);
-                            }
-                        };
-                        realFetch(fetchInput(url), options).then(function(response) {
-                            return processAfter(response);
-                        })['catch'](function(err) {
-                            reject(err);
-                        });
-                    });
+                    const response = await realFetch(fetchInput(url), options);
+                    if (response.status !== 200) return response;
+                    // Keep the original response available if rewriting fails. Body read errors still reject.
+                    const text = await response.clone().text();
+                    let rewritten;
+                    try {
+                        rewritten = await processM3U8(url, resolvePlaylistUrls(text, response.url || url), realFetch, requestId, requestedStream);
+                    } catch (error) {
+                        if (error?.name === 'AbortError') throw error;
+                        return response;
+                    }
+                    void response.body?.cancel().catch(() => {});
+                    return new Response(rewritten);
                 } else if (url.includes('/channel/hls/') && !url.includes('picture-by-picture')) {
                     V2API = url.includes('/api/v2/');
                     const parsedUrl = new URL(url);
@@ -1841,7 +1840,6 @@
             // Source-tier type wins (channel recovered), the "Source committed" branch
             // below resets LastBreakUsedEscapeHatch so the next break does normal iteration.
             // Default on as of v67.1.0. Opt-out via twitchAdSolutions_fastAutoplayFirstTry=false.
-            //
             // Periodic re-probe: every Nth consecutive fast-autoplay win, force a full
             // Source-tier probe to catch channel recovery (e.g., Twitch reverses universal
             // CSAI delivery). Without this, once a channel hits fast-autoplay it stays on
@@ -3923,7 +3921,7 @@
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.50',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.51',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -4470,7 +4468,7 @@
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('vaft', '68.5.50');
+        initializeTASControls('vaft', '68.5.51');
         if (document.getElementById('seventv-extension')) {
             tasLog('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }
@@ -4513,19 +4511,30 @@
                 'persistenceEnabled',// Mini Player
             ];
             const cachedValues = new Map();
-            for (let i = 0; i < keysToCache.length; i++) {
-                cachedValues.set(keysToCache[i], localStorage.getItem(keysToCache[i]));
+            // Same-tab property writes (such as FFZ scroll-wheel volume) bypass setItem.
+            // Track the shared storage values separately from this tab's cached settings.
+            const lastStoredValues = new Map();
+            for (const key of keysToCache) {
+                const value = localStorage.getItem(key);
+                cachedValues.set(key, value);
+                lastStoredValues.set(key, value);
             }
             const realSetItem = localStorage.setItem;
+            const realGetItem = localStorage.getItem;
             localStorage.setItem = maskAsNative(function(key, value) {
+                realSetItem.apply(this, arguments);
                 if (cachedValues.has(key)) {
                     cachedValues.set(key, value);
+                    lastStoredValues.set(key, realGetItem.call(this, key));
                 }
-                realSetItem.apply(this, arguments);
             }, 'setItem');
-            const realGetItem = localStorage.getItem;
             localStorage.getItem = maskAsNative(function(key) {
                 if (cachedValues.has(key)) {
+                    const stored = realGetItem.call(this, key);
+                    if (stored !== lastStoredValues.get(key)) {
+                        lastStoredValues.set(key, stored);
+                        cachedValues.set(key, stored);
+                    }
                     return cachedValues.get(key);
                 }
                 return realGetItem.apply(this, arguments);
@@ -4534,6 +4543,16 @@
                 // These hooks are useful to preserve player state on player reload
                 // Firefox doesn't allow hooking of localStorage functions but chrome does
                 localStorageHookFailed = true;
+            } else {
+                window.addEventListener('storage', event => {
+                    if (event.storageArea !== localStorage) return;
+                    if (event.key === null) {
+                        // A different tab cleared storage. Keep this tab's cached settings.
+                        for (const key of keysToCache) lastStoredValues.set(key, null);
+                    } else if (lastStoredValues.has(event.key)) {
+                        lastStoredValues.set(event.key, event.newValue);
+                    }
+                });
             }
         } catch (err) {
             console.log('localStorageHooks failed ' + err)

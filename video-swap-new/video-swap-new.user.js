@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (video-swap-new)
 // @namespace    https://github.com/ryanbr/TwitchAdSolutions
-// @version      1.99
+// @version      1.100
 // @updateURL    https://github.com/xBandaku/TwitchAdSolutions/raw/master/video-swap-new/video-swap-new.user.js
 // @downloadURL  https://github.com/xBandaku/TwitchAdSolutions/raw/master/video-swap-new/video-swap-new.user.js
 // @description  Multiple solutions for blocking Twitch ads (video-swap-new)
@@ -47,7 +47,7 @@
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 67;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 68;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'userscript';
     console.log('[AD DEBUG] TwitchAdSolutions video-swap-new v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
@@ -287,6 +287,7 @@
                     ${reportTASRequest.toString()}
                     ${observeTASFetch.toString()}
                     ${readTASPlaylist.toString()}
+                    ${fetchOptionalPlaylist.toString()}
                     ${getAccessToken.toString()}
                     ${gqlRequest.toString()}
                     ${parseAttributes.toString()}
@@ -308,10 +309,10 @@
                     ReloadCooldownSeconds = ${ReloadCooldownSeconds};
                     EarlyReloadPollThreshold = ${EarlyReloadPollThreshold};
                     PinBackupPlayerType = ${PinBackupPlayerType};
-                    OPT_FORCE_ACCESS_TOKEN_PLAYER_TYPE = '${OPT_FORCE_ACCESS_TOKEN_PLAYER_TYPE}';
-                    gql_device_id = ${gql_device_id ? "'" + gql_device_id + "'" : null};
-                    AuthorizationHeader = ${AuthorizationHeader ? "'" + AuthorizationHeader + "'" : undefined};
-                    ClientIntegrityHeader = ${ClientIntegrityHeader ? "'" + ClientIntegrityHeader + "'" : null};
+                    OPT_FORCE_ACCESS_TOKEN_PLAYER_TYPE = ${JSON.stringify(OPT_FORCE_ACCESS_TOKEN_PLAYER_TYPE)};
+                    gql_device_id = ${gql_device_id ? JSON.stringify(gql_device_id) : null};
+                    AuthorizationHeader = ${AuthorizationHeader ? JSON.stringify(AuthorizationHeader) : undefined};
+                    ClientIntegrityHeader = ${ClientIntegrityHeader ? JSON.stringify(ClientIntegrityHeader) : null};
                     self.addEventListener('message', function(e) {
                         if (e.data.key == 'UboUpdateDeviceId') {
                             gql_device_id = e.data.value;
@@ -332,11 +333,18 @@
                                     // Response constructor only takes status/statusText/headers — url/redirected/type
                                     // must be defined on the instance. IVS WASM validates these (Spade/tracking
                                     // requests) and throws NetworkError if they're missing — TTV-AB v6.3.5 fix.
-                                    const response = new Response(responseData.body, {
-                                        status: responseData.status,
-                                        statusText: responseData.statusText,
-                                        headers: responseData.headers
-                                    });
+                                    let response;
+                                    try {
+                                        const body = [204, 205, 304].includes(responseData.status) ? null : responseData.body;
+                                        response = new Response(body, {
+                                            status: responseData.status,
+                                            statusText: responseData.statusText,
+                                            headers: responseData.headers
+                                        });
+                                    } catch (error) {
+                                        reject(error);
+                                        return;
+                                    }
                                     try {
                                         Object.defineProperty(response, 'url', { value: responseData.url || '', configurable: true });
                                         Object.defineProperty(response, 'redirected', { value: !!responseData.redirected, configurable: true });
@@ -480,7 +488,7 @@
             activeBackupPlayerType: streamInfo.BackupEncodingsPlayerTypeIndex >= 0 ? OPT_BACKUP_PLAYER_TYPES[streamInfo.BackupEncodingsPlayerTypeIndex] : null
         });
     }
-    async function onFoundAd(streamInfo, textStr, reloadPlayer, realFetch, url, resolutionInfo) {
+    async function onFoundAd(streamInfo, textStr, reloadPlayer, realFetch, url, resolutionInfo, signal) {
         let result = textStr;
         streamInfo.IsMidroll = textStr.includes('"MIDROLL"') || textStr.includes('"midroll"');
         // Track high-confidence ad markers to distinguish real ads from false-positive signifier matches.
@@ -500,9 +508,9 @@
         }
         if (streamInfo.BackupEncodings && !streamInfo.BackupEncodings.includes(url)) {
             const streamM3u8Url = getStreamUrlForResolution(streamInfo.BackupEncodings, resolutionInfo);
-            const streamM3u8Response = await observeTASFetch('media', realFetch, streamM3u8Url);
-            if (streamM3u8Response.status === 200) {
-                return await readTASPlaylist(streamM3u8Response, 'media');
+            const cachedPlaylist = await fetchOptionalPlaylist('media', realFetch, streamM3u8Url, signal);
+            if (cachedPlaylist?.status === 200) {
+                return resolvePlaylistUrls(cachedPlaylist.text, cachedPlaylist.url);
             }
         }
         if (streamInfo.BackupEncodingsStatus.size >= playerTypes.length) {
@@ -514,8 +522,10 @@
             const playerType = playerTypes[i];
             if (!streamInfo.BackupEncodingsStatus.has(playerType)) {
                 try {
+                    signal?.throwIfAborted();
                     postMessage({ key: 'TASDiagnostic', event: 'backup-attempt', playerType });
                     const accessTokenResponse = await getAccessToken(streamInfo.ChannelName, playerType);
+                    signal?.throwIfAborted();
                     if (accessTokenResponse != null && accessTokenResponse.status !== 200) {
                         let errorBody = '';
                         try { errorBody = ' — ' + (await accessTokenResponse.text()).substring(0, 200); } catch {}
@@ -546,18 +556,18 @@
                         const urlInfo = new URL('https://usher.ttvnw.net/api/' + (V2API ? 'v2/' : '') + 'channel/hls/' + streamInfo.ChannelName + '.m3u8' + streamInfo.UsherParams);
                         urlInfo.searchParams.set('sig', spat.signature);
                         urlInfo.searchParams.set('token', spat.value);
-                        const encodingsM3u8Response = await observeTASFetch('master', realFetch, urlInfo.href);
-                        if (encodingsM3u8Response != null && encodingsM3u8Response.status !== 200) {
-                            console.log('[AD DEBUG] Usher HTTP ' + encodingsM3u8Response.status + ' for ' + playerType);
+                        const backupMaster = await fetchOptionalPlaylist('master', realFetch, urlInfo.href, signal);
+                        if (backupMaster && backupMaster.status !== 200) {
+                            console.log('[AD DEBUG] Usher HTTP ' + backupMaster.status + ' for ' + playerType);
                         }
-                        if (encodingsM3u8Response != null && encodingsM3u8Response.status === 200) {
+                        if (backupMaster?.status === 200) {
                             streamInfo.ConsecutiveTokenFetchFailures = 0;
                             streamInfo.LoggedTokenFailureStreak = false;
-                            let encodingsM3u8 = resolvePlaylistUrls(await readTASPlaylist(encodingsM3u8Response, 'master'), encodingsM3u8Response.url || urlInfo.href);
+                            let encodingsM3u8 = resolvePlaylistUrls(backupMaster.text, backupMaster.url);
                             const streamM3u8Url = getStreamUrlForResolution(encodingsM3u8, resolutionInfo);
-                            const streamM3u8Response = await observeTASFetch('media', realFetch, streamM3u8Url);
-                            if (streamM3u8Response.status === 200) {
-                                const backTextStr = resolvePlaylistUrls(await readTASPlaylist(streamM3u8Response, 'media'), streamM3u8Response.url || streamM3u8Url);
+                            const backupMedia = await fetchOptionalPlaylist('media', realFetch, streamM3u8Url, signal);
+                            if (backupMedia?.status === 200) {
+                                const backTextStr = resolvePlaylistUrls(backupMedia.text, backupMedia.url);
                                 if ((!hasAdTags(backTextStr) && (SimulatedAdsDepth == 0 || i >= SimulatedAdsDepth - 1)) || i >= playerTypes.length - 1) {
                                     result = backTextStr;
                                     backupPlayerTypeInfo = ' (' + playerType + ')';
@@ -565,6 +575,15 @@
                                     streamInfo.BackupEncodingsPlayerTypeIndex = i;
                                     if (PinBackupPlayerType) {
                                         streamInfo.PinnedBackupPlayerType = playerType;
+                                    }
+                                    const backupLines = encodingsM3u8.split(/\r?\n/);
+                                    const backupVariants = new Map();
+                                    for (let j = 0; j < backupLines.length - 1; j++) {
+                                        if (!backupLines[j].startsWith('#EXT-X-STREAM-INF:')) continue;
+                                        const variantUrl = backupLines[j + 1].trim();
+                                        if (variantUrl && !variantUrl.startsWith('#') && !backupVariants.has(variantUrl)) {
+                                            backupVariants.set(variantUrl, parseAttributes(backupLines[j]));
+                                        }
                                     }
                                     if (streamInfo.Encodings != null) {
                                         // Low resolution streams will reduce the number of resolutions in the UI. To fix this we merge the low res URLs into the main m3u8
@@ -577,9 +596,8 @@
                                                 // Variants without RESOLUTION (audio_only) aren't in Urls and have nothing to merge.
                                                 if (!mainResolutionInfo) continue;
                                                 const lowResUrl = getStreamUrlForResolution(encodingsM3u8, mainResolutionInfo);
-                                                const lowResInf = encodingsM3u8.match(new RegExp(`^.*(?=\n.*${lowResUrl})`, 'm'))?.[0];
-                                                if (!lowResInf) continue;
-                                                const lowResSettings = parseAttributes(lowResInf.substring(lowResInf.indexOf(':') + 1));
+                                                const lowResSettings = backupVariants.get(lowResUrl);
+                                                if (!lowResSettings) continue;
                                                 const codecsKey = 'CODECS';
                                                 if (typeof resSettings[codecsKey] === 'string' && typeof lowResSettings[codecsKey] === 'string' &&
                                                     resSettings[codecsKey].length >= 3 && lowResSettings[codecsKey].length >= 3 &&
@@ -596,8 +614,7 @@
                                         encodingsM3u8 = normalLines.join('\n');
                                     }
                                     streamInfo.BackupEncodings = encodingsM3u8;
-                                    const backupLines = encodingsM3u8.split(/\r?\n/);
-                                    const backupQuality = parseAttributes(backupLines[backupLines.indexOf(streamM3u8Url) - 1]).RESOLUTION || 'unknown';
+                                    const backupQuality = backupVariants.get(streamM3u8Url)?.RESOLUTION || 'unknown';
                                     streamInfo.BackupQuality = backupQuality;
                                     postMessage({ key: 'TASDiagnostic', event: 'backup-selected', playerType, quality: backupQuality, durationMs: Date.now() - backupSearchStart });
                                     setStreamInfoUrls(streamInfo, encodingsM3u8);
@@ -605,7 +622,10 @@
                             }
                         }
                     }
-                } catch (err) { console.error(err); }
+                } catch (err) {
+                    signal?.throwIfAborted();
+                    console.error(err);
+                }
                 if (streamInfo.BackupEncodingsStatus.get(playerType) === 1) {
                     break;
                 } else {
@@ -901,7 +921,7 @@
         }
         return lines.join('\n');
     }
-    async function processM3U8(url, textStr, realFetch) {
+    async function processM3U8(url, textStr, realFetch, signal) {
         const streamInfo = StreamInfosByUrl[url];
         if (!streamInfo) {
             return textStr;
@@ -940,9 +960,9 @@
         }
         if (streamInfo.BackupEncodings) {
             const streamM3u8Url = streamInfo.Urls.keys().next().value;
-            const streamM3u8Response = streamM3u8Url && await observeTASFetch('media', realFetch, streamM3u8Url);
-            if (streamM3u8Response?.status === 200) {
-                const streamM3u8 = resolvePlaylistUrls(await readTASPlaylist(streamM3u8Response, 'media'), streamM3u8Response.url || streamM3u8Url);
+            const mainPlaylist = await fetchOptionalPlaylist('media', realFetch, streamM3u8Url, signal);
+            if (mainPlaylist?.status === 200) {
+                const streamM3u8 = resolvePlaylistUrls(mainPlaylist.text, mainPlaylist.url);
                 if (streamM3u8 != null) {
                     if (!hasAdTags(streamM3u8) && SimulatedAdsDepth == 0) {
                         // Mark first candidate-end timestamp on the first clean main-stream poll seen this
@@ -1028,7 +1048,7 @@
                 }
             }
             if (streamInfo.BackupEncodings && haveAdTags) {
-                textStr = await onFoundAd(streamInfo, textStr, true, realFetch, url, currentResolution);
+                textStr = await onFoundAd(streamInfo, textStr, true, realFetch, url, currentResolution, signal);
             }
         } else if (haveAdTags && !streamInfo.IsMovingOffBackupEncodings) {
             // CSAI fast path: if all segments in the main stream are live, skip backup search.
@@ -1058,7 +1078,7 @@
                     streamInfo.HasLoggedCsaiToSsaiTransition = true;
                     console.log('[AD DEBUG] Playlist now contains stitched ad segments — CSAI fast path no longer applies, falling through to backup search');
                 }
-                textStr = await onFoundAd(streamInfo, textStr, true, realFetch, url, currentResolution);
+                textStr = await onFoundAd(streamInfo, textStr, true, realFetch, url, currentResolution, signal);
             }
         }
         if (IsAdStrippingEnabled) {
@@ -1100,27 +1120,30 @@
                 let parsedRequestUrl;
                 try { parsedRequestUrl = new URL(url); } catch { return realFetch(input, options); }
                 if (!parsedRequestUrl.pathname.includes('/channel/hls/') && (StreamInfosByUrl[url] || parsedRequestUrl.pathname.endsWith('.m3u8'))) {
-                    return new Promise(function(resolve, reject) {
-                        const processAfter = async function(response) {
-                            if (response.status === 200) {
-                                const str = await processM3U8(url, resolvePlaylistUrls(await response.text(), response.url || url), realFetch);
-                                resolve(new Response(str, {
-                                    status: response.status,
-                                    statusText: response.statusText,
-                                    headers: response.headers
-                                }));
-                            } else {
-                                resolve(response);
-                            }
-                        };
-                        realFetch(input, options).then(function(response) {
-                            return processAfter(response);
-                        })['catch'](function(err) {
-                            const errMsg = String(err?.message || err);
-                            if (err?.name !== 'AbortError' && !/cancel|abort/i.test(errMsg)) console.log('fetch hook err ' + err);
-                            reject(err);
+                    try {
+                        const response = await realFetch(input, options);
+                        if (response.status !== 200) return response;
+                        // Keep the original response available if rewriting fails. Body read errors still reject.
+                        const text = await response.clone().text();
+                        let rewritten;
+                        try {
+                            rewritten = await processM3U8(url, resolvePlaylistUrls(text, response.url || url), realFetch, options?.signal);
+                        } catch (error) {
+                            options?.signal?.throwIfAborted();
+                            if (error?.name === 'AbortError') throw error;
+                            return response;
+                        }
+                        void response.body?.cancel().catch(() => {});
+                        return new Response(rewritten, {
+                            status: response.status,
+                            statusText: response.statusText,
+                            headers: response.headers
                         });
-                    });
+                    } catch (error) {
+                        const message = String(error?.message || error);
+                        if (error?.name !== 'AbortError' && !/cancel|abort/i.test(message)) console.log('fetch hook err ' + error);
+                        throw error;
+                    }
                 }
                 else if (parsedRequestUrl.pathname.includes('/channel/hls/') && !url.includes('picture-by-picture')) {
                     V2API = parsedRequestUrl.pathname.includes('/api/v2/');
@@ -1139,20 +1162,19 @@
                     // - Second m3u8 request is the m3u8 for the given encoding obtained in the first request. At this point we will know if there's ads.
                     let streamInfo = StreamInfos[channelName];
                     const cachedUrl = streamInfo?.Urls.keys().next().value;
-                    const probeOptions = { signal: options?.signal };
-                    const cachedResponse = cachedUrl && await realFetch(cachedUrl, probeOptions);
-                    if (cachedResponse?.status !== 200) {
+                    const signal = options?.signal;
+                    const cachedProbe = await fetchOptionalPlaylist('media', realFetch, cachedUrl, signal, true);
+                    if (cachedProbe?.status !== 200) {
                         StreamInfos[channelName] = streamInfo = createStreamInfo(channelName, parsedRequestUrl.search);
                         streamInfo.Encodings = encodingsM3u8;
                         setStreamInfoUrls(streamInfo, encodingsM3u8);
                         const resolutionInfo = streamInfo.Urls.values().next().value;
-                        if (resolutionInfo) {
-                            const streamM3u8Response = cachedUrl === resolutionInfo.Url
-                                ? cachedResponse : await observeTASFetch('media', realFetch, resolutionInfo.Url, probeOptions);
-                            if (streamM3u8Response.status === 200) {
-                                const streamM3u8 = resolvePlaylistUrls(await readTASPlaylist(streamM3u8Response, 'media'), streamM3u8Response.url || resolutionInfo.Url);
+                        if (resolutionInfo && resolutionInfo.Url !== cachedUrl) {
+                            const initialMedia = await fetchOptionalPlaylist('media', realFetch, resolutionInfo.Url, signal);
+                            if (initialMedia?.status === 200) {
+                                const streamM3u8 = resolvePlaylistUrls(initialMedia.text, initialMedia.url);
                                 if (hasAdTags(streamM3u8) || SimulatedAdsDepth > 0) {
-                                    await onFoundAd(streamInfo, streamM3u8, false, realFetch, resolutionInfo.Url, resolutionInfo);
+                                    await onFoundAd(streamInfo, streamM3u8, false, realFetch, resolutionInfo.Url, resolutionInfo, signal);
                                 }
                             }
                         }
@@ -1198,7 +1220,7 @@
                         matchedResolutionUrl = encodingsLines[i + 1];
                         matchedFrameRate = frameRate == resolutionInfo.FrameRate;
                         if (matchedFrameRate) {
-                            return matchedResolutionUrl.trimEnd();
+                            return matchedResolutionUrl.trim();
                         }
                     }
                     const [width, height] = resolution.split('x').map(Number);
@@ -1210,7 +1232,7 @@
                 }
             }
         }
-        return closestResolutionUrl.trimEnd();
+        return closestResolutionUrl?.trim() ?? null;
     }
     async function observeTASFetch(stage, realFetch, url, options) {
         const startedAt = Date.now();
@@ -1236,6 +1258,32 @@
         } catch (error) {
             reportTASRequest(stage, error.name === 'AbortError' ? 'aborted' : 'body-error', response.status, startedAt);
             throw error;
+        }
+    }
+    async function fetchOptionalPlaylist(stage, realFetch, url, signal, statusOnly = false) {
+        signal?.throwIfAborted();
+        if (!url) return null;
+        const controller = new AbortController();
+        const abortFromPlayer = () => controller.abort(signal.reason);
+        signal?.addEventListener('abort', abortFromPlayer, { once: true });
+        // Keep the same deadline for response headers and the body read.
+        const timer = setTimeout(() => controller.abort(), 8000);
+        try {
+            const response = await observeTASFetch(stage, realFetch, url, { signal: controller.signal });
+            if (statusOnly || response.status !== 200) {
+                void response.body?.cancel().catch(() => {});
+                signal?.throwIfAborted();
+                return { status: response.status };
+            }
+            const text = await readTASPlaylist(response, stage);
+            signal?.throwIfAborted();
+            return { status: response.status, text, url: response.url || url };
+        } catch {
+            signal?.throwIfAborted();
+            return null;
+        } finally {
+            clearTimeout(timer);
+            signal?.removeEventListener('abort', abortFromPlayer);
         }
     }
     function getAccessToken(channelName, playerType) {
@@ -1734,7 +1782,7 @@
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'video-swap-new', version: '1.99',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'video-swap-new', version: '1.100',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -2216,7 +2264,7 @@
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('video-swap-new', '1.99');
+        initializeTASControls('video-swap-new', '1.100');
         if (document.getElementById('seventv-extension')) {
             console.log('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }

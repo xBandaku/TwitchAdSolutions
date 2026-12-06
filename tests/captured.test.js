@@ -10,6 +10,44 @@ const directory = path.join(__dirname, 'fixtures/captured');
 const fixtures = fs.readdirSync(directory).filter(file => file.endsWith('.json'));
 assert.ok(fixtures.length > 0, 'At least one captured Twitch response is required');
 
+const midrollDirectory = path.join(__dirname, 'fixtures/midroll');
+const midrolls = [
+    ['midroll-2adpod-2026-12-03.json', 42, 35],
+    ['midroll-rotation-2026-12-03.json', 47, 39],
+    ['midroll-pageopen2-2026-12-03.json', 59, 54]
+];
+for (const [name, polls, adPolls] of midrolls) {
+    const capture = JSON.parse(fs.readFileSync(path.join(midrollDirectory, name), 'utf8'));
+    for (const file of ['vaft/vaft.user.js', 'vaft/vaft-ublock-origin.js']) {
+        test('captured response: ' + name + ' replays consecutive media polls through ' + file, () => {
+            assert.ok(Number.isFinite(Date.parse(capture.capturedAt)));
+            assert.match(capture.source, /^https:\/\/github\.com\/ryanbr\/TwitchAdSolutions\/blob\/[a-f0-9]{40}\/tests\/fixtures\//);
+            assert.equal(capture.mediaPolls.length, polls);
+            assert.equal(capture.adPolls, adPolls);
+            const context = createScriptContext(readScript(file), { console: { log() {} }, URL });
+            const stream = context.createStreamInfo('fixture-channel', null, null);
+            let detected = 0;
+            for (const [index, poll] of capture.mediaPolls.entries()) {
+                const body = context.resolvePlaylistUrls(poll, 'https://fixture.invalid/live.m3u8');
+                assert.match(body, /^#EXTM3U/);
+                if (!context.hasAdTags(body)) continue;
+                detected++;
+                const stripped = context.stripAdSegments(body, false, stream);
+                assert.match(stripped, /^#EXTM3U/);
+                const outputLines = new Set(stripped.split(/\r?\n/));
+                const lines = body.split(/\r?\n/);
+                for (let i = 0; i < lines.length - 1; i++) {
+                    // In these captures, Twitch gives ad segments an empty EXTINF title.
+                    if (/^#EXTINF:[\d.]+,$/.test(lines[i])) {
+                        assert.ok(!outputLines.has(lines[i + 1]), 'Ad segment retained in poll ' + (index + 1));
+                    }
+                }
+            }
+            assert.equal(detected, adPolls);
+        });
+    }
+}
+
 for (const name of fixtures) {
     const capture = JSON.parse(fs.readFileSync(path.join(directory, name), 'utf8'));
     test('captured response: ' + name + ' has provenance and unchanged sanitized bodies', () => {
