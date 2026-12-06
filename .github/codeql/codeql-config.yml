@@ -1,0 +1,7 @@
+name: "CodeQL config"
+
+# uBlock Origin scriptlets require a non-JS resource header on line 1
+# (e.g. `twitch-videoad.js text/javascript`), which causes JS parse errors.
+# Their identical userscript counterparts remain covered.
+paths-ignore:
+  - "**/*-ublock-origin.js"
