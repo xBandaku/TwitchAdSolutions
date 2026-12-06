@@ -45,10 +45,11 @@ function createScriptContext(source, bindings = {}, nodes = scriptNodes(source))
     return context;
 }
 
-function serializedWorker(source) {
+function serializedWorker(source, overrides = {}) {
     const nodes = scriptNodes(source);
     const template = nodes.find(node => node.type === 'VariableDeclarator' && node.id.name === 'newBlobStr').init;
     const context = createScriptContext(source, { console, URL, twitchBlobUrl: 'blob:https://www.twitch.tv/fixture' }, nodes);
+    Object.assign(context, overrides);
     return vm.runInContext(source.slice(template.start, template.end), context);
 }
 

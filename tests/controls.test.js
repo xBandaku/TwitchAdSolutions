@@ -1,6 +1,71 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readScript, createScriptContext } = require('./scripts');
+const { readScript, createScriptContext, scriptNodes } = require('./scripts');
+const vm = require('node:vm');
+
+test('synthetic resilience: strip reconnects the banner after the player replaces it', () => {
+    const source = readScript('strip/strip.user.js');
+    const handler = scriptNodes(source).find(node => node.type === 'IfStatement'
+        && node.test.right?.value === 'UpdateAdBlockBannerStripping');
+    const update = source.slice(handler.consequent.start, handler.consequent.end);
+    const detached = { isConnected: false, P: { textContent: 'detached' }, style: {} };
+    let text = '', writes = 0;
+    const replacement = {
+        isConnected: true, style: {},
+        P: { get textContent() { return text; }, set textContent(value) { text = value; writes++; } }
+    };
+    const data = { isStrippingAdSegments: true, isMidroll: true, numStrippedAdSegments: 3 };
+    const context = vm.createContext({ adBlockDiv: detached, getAdBlockDiv: () => replacement, e: { data } });
+
+    vm.runInContext(update, context);
+    vm.runInContext(update, context);
+    assert.equal(detached.P.textContent, 'detached');
+    assert.equal(text, 'Stripping midroll ads (3)');
+    assert.equal(writes, 1);
+    assert.equal(replacement.style.display, 'block');
+    data.isStrippingAdSegments = false;
+    vm.runInContext(update, context);
+    assert.equal(replacement.style.display, 'none');
+});
+
+for (const file of ['vaft/vaft.user.js', 'vaft/vaft-ublock-origin.js']) {
+    test('synthetic resilience: VAFT storage adopts same-tab property writes in ' + file, () => {
+        const source = readScript(file);
+        const hook = scriptNodes(source).find(node => node.type === 'TryStatement'
+            && node.block.body[0]?.declarations?.[0]?.id?.name === 'keysToCache');
+        assert.ok(hook, 'storage hook missing');
+        const values = new Map([['volume', '0.2']]);
+        const localStorage = new Proxy({
+            getItem: key => values.get(key) ?? null,
+            setItem: (key, value) => values.set(key, String(value))
+        }, {
+            set(target, key, value) {
+                if (Reflect.has(target, key)) return Reflect.set(target, key, value);
+                values.set(key, String(value));
+                return true;
+            }
+        });
+        const listeners = new Map();
+        const window = { addEventListener: (event, listener) => listeners.set(event, listener) };
+        const install = new Function('localStorage', 'window', 'maskAsNative',
+            'let localStorageHookFailed = false;\n' + source.slice(hook.start, hook.end) + '\nreturn localStorageHookFailed;');
+        assert.equal(install(localStorage, window, fn => fn), false);
+        const notify = (key, newValue) => listeners.get('storage')({ storageArea: localStorage, key, newValue });
+
+        localStorage.volume = '0.7';
+        assert.equal(localStorage.getItem('volume'), '0.7');
+        values.set('volume', '0.9');
+        notify('volume', '0.9');
+        assert.equal(localStorage.getItem('volume'), '0.7');
+        values.clear();
+        notify(null, null);
+        assert.equal(localStorage.getItem('volume'), '0.7');
+        localStorage.setItem('volume', '0.4');
+        assert.equal(localStorage.getItem('volume'), '0.4');
+        localStorage.volume = '0.6';
+        assert.equal(localStorage.getItem('volume'), '0.6');
+    });
+}
 
 for (const file of ['vaft/vaft.user.js', 'vaft/vaft-ublock-origin.js',
     'video-swap-new/video-swap-new.user.js', 'video-swap-new/video-swap-new-ublock-origin.js']) {

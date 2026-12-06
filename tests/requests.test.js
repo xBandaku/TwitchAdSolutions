@@ -22,6 +22,121 @@ for (const file of mainFiles.filter(file => file.startsWith('video-swap-new'))) 
         context.StreamInfosByUrl['https://cdn.invalid/opaque?token=fixture'] = {};
         assert.equal(await (await context.fetch('https://cdn.invalid/opaque?token=fixture')).text(), 'processed');
     });
+
+    test('synthetic resilience: backup merge matches variant URLs exactly in ' + file, async () => {
+        const nativeUrl = 'https://cdn.invalid/native.m3u8';
+        const target = 'https://cdn.invalid/backup.m3u8?variant=high+fps';
+        const nativeMaster = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720,CODECS="hvc1.1.6.L93.B0"\n'
+            + nativeUrl + '\n';
+        const backupMaster = [
+            '#EXTM3U',
+            '#EXT-X-STREAM-INF:BANDWIDTH=500000,RESOLUTION=640x360,CODECS="avc1.42001e"',
+            target + '&profile=mobile',
+            '#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720,CODECS="avc1.4d4028"',
+            target
+        ].join('\r\n');
+        const clean = '#EXTM3U\n#EXTINF:2,live\nhttps://cdn.invalid/live.ts\n';
+        const context = harness(file);
+        context.getAccessToken = async () => new Response(JSON.stringify({
+            data: { streamPlaybackAccessToken: { signature: 'fixture', value: 'fixture' } }
+        }));
+        const stream = context.createStreamInfo('fixture', '');
+        stream.Encodings = nativeMaster;
+        context.setStreamInfoUrls(stream, nativeMaster);
+        const requests = [];
+        const fetchBackup = async url => {
+            requests.push(url);
+            return new Response(url.startsWith('https://usher.ttvnw.net/') ? backupMaster : clean);
+        };
+        const result = await context.onFoundAd(stream, '#EXTM3U\n#EXT-X-DATERANGE:CLASS="twitch-stitched-ad"\n',
+            false, fetchBackup, nativeUrl, stream.Urls.get(nativeUrl));
+
+        assert.equal(result, clean);
+        assert.equal(requests[1], target);
+        assert.equal(stream.BackupEncodings.split('\n')[2].trim(), target);
+        assert.match(stream.BackupEncodings, /CODECS="avc1\.4d4028"/);
+        assert.doesNotMatch(stream.BackupEncodings, /avc1\.42001e|hvc1/);
+        assert.equal(stream.BackupQuality, '1280x720');
+    });
+
+    test('synthetic resilience: optional master probes time out through headers and body in ' + file, { timeout: 2000 }, async () => {
+        const masterUrl = 'https://usher.ttvnw.net/api/channel/hls/fixture.m3u8';
+        const cachedUrl = 'https://cdn.invalid/stale.m3u8';
+        const variantUrl = 'https://cdn.invalid/current.m3u8';
+        const master = url => '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=1280x720\n' + url + '\n';
+        const timers = new Set();
+        const requests = [];
+        const context = harness(file, {
+            setTimeout(callback, delay) {
+                const timer = { callback, delay };
+                timers.add(timer);
+                return timer;
+            },
+            clearTimeout(timer) { timers.delete(timer); },
+            fetch: async (url, { signal } = {}) => {
+                requests.push(url);
+                if (url === masterUrl) return new Response(master(variantUrl));
+                if (url === cachedUrl) {
+                    return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+                }
+                assert.equal(url, variantUrl);
+                return new Response(new ReadableStream({
+                    start(controller) {
+                        signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+                    }
+                }));
+            }
+        });
+        const stream = context.createStreamInfo('fixture', '');
+        stream.Encodings = master(cachedUrl);
+        context.setStreamInfoUrls(stream, stream.Encodings);
+        context.StreamInfos.fixture = stream;
+        context.hookWorkerFetch();
+        const result = context.fetch(masterUrl);
+        for (const expected of [cachedUrl, variantUrl]) {
+            await new Promise(resolve => setImmediate(resolve));
+            assert.equal(requests.at(-1), expected);
+            assert.equal(timers.size, 1);
+            const [timer] = timers;
+            assert.equal(timer.delay, 8000);
+            timer.callback();
+        }
+        assert.equal(await (await result).text(), master(variantUrl));
+        assert.equal(timers.size, 0);
+    });
+
+    for (const requestInput of [false, true]) {
+        test('synthetic resilience: player cancellation rejects the optional probe in ' + file + ', Request=' + requestInput,
+            { timeout: 2000 }, async () => {
+                const controller = new AbortController();
+                const reason = new Error('fixture canceled');
+                const masterUrl = 'https://usher.ttvnw.net/api/channel/hls/fixture.m3u8';
+                const variantUrl = 'https://cdn.invalid/live.m3u8';
+                let startProbe;
+                const probeStarted = new Promise(resolve => { startProbe = resolve; });
+                const context = harness(file, {
+                    fetch: async (input, { signal } = {}) => {
+                        if (input !== variantUrl) {
+                            return new Response('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=1280x720\n' + variantUrl + '\n');
+                        }
+                        return new Response(new ReadableStream({
+                            start(body) {
+                                signal.addEventListener('abort', () => body.error(signal.reason), { once: true });
+                                startProbe();
+                            }
+                        }));
+                    }
+                });
+                context.hookWorkerFetch();
+                const result = requestInput
+                    ? context.fetch(new Request(masterUrl, { signal: controller.signal }))
+                    : context.fetch(masterUrl, { signal: controller.signal });
+                const rejection = assert.rejects(result, error => error === reason);
+                await probeStarted;
+                controller.abort(reason);
+                await rejection;
+            });
+    }
 }
 
 for (const file of mainFiles.filter(file => file.startsWith('vaft'))) {
@@ -58,6 +173,33 @@ for (const file of mainFiles.filter(file => file.startsWith('vaft'))) {
 }
 
 for (const file of mainFiles) {
+    test('synthetic resilience: media rewrite failure returns the original response in ' + file, async () => {
+        const url = 'https://cdn.invalid/live.m3u8';
+        const playlist = '#EXTM3U\n#EXTINF:2,live\nsegment.ts\n';
+        const response = new Response(playlist, { headers: { 'X-Fallback': 'preserved' } });
+        Object.defineProperty(response, 'url', { value: 'https://cdn.invalid/redirected/live.m3u8' });
+        const context = harness(file, { fetch: async () => response });
+        let processorInput;
+        context.processM3U8 = (_url, input) => {
+            processorInput = input;
+            throw new Error('rewrite failed');
+        };
+        context.hookWorkerFetch();
+        const result = await context.fetch(url);
+        assert.match(processorInput, /https:\/\/cdn\.invalid\/redirected\/segment\.ts/);
+        assert.equal(result, response);
+        assert.equal(result.headers.get('x-fallback'), 'preserved');
+        assert.equal(await result.text(), playlist);
+    });
+
+    test('synthetic resilience: media cancellation rejects in ' + file, async () => {
+        const error = new DOMException('canceled', 'AbortError');
+        const context = harness(file, { fetch: async () => new Response('#EXTM3U\n') });
+        context.processM3U8 = async () => { throw error; };
+        context.hookWorkerFetch();
+        await assert.rejects(context.fetch('https://cdn.invalid/live.m3u8'), actual => actual === error);
+    });
+
     test('synthetic resilience: metadata DATERANGE classes are not ad markers in ' + file, () => {
         const context = harness(file);
         for (const marker of ['twitch-trigger', 'twitch-maf-ad']) {
@@ -115,7 +257,9 @@ for (const file of [...mainFiles.filter(file => file.startsWith('video-swap-new'
                 const c=createScriptContext(readScript(${JSON.stringify(file)}),{
                     console:{log(){}},URL,Request,Response,Headers,Blob,Uint8Array,atob,
                     setTimeout,clearTimeout,postMessage(){},
-                    fetch:async()=>({status:200,text:async()=>{throw new Error('interrupted')}})
+                    fetch:async()=>new Response(new ReadableStream({
+                        start(controller){controller.error(new Error('interrupted'));}
+                    }))
                 });
                 const url=${JSON.stringify(master ? 'https://usher.ttvnw.net/api/v2/channel/hls/fixture.m3u8?token=fixture' : 'https://cdn.invalid/live.m3u8')};
                 if(c.M3U8Whitelist)c.M3U8Whitelist.add(url);

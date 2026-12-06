@@ -117,6 +117,24 @@ test('synthetic resilience: Brave retry handles a rejected promise from a modern
     assert.equal(fixture.timers.size, 0);
 });
 
+test('synthetic resilience: Brave retry preserves bodyless responses and handles status zero', async () => {
+    for (const status of [204, 205, 304, 0]) {
+        const fixture = braveHarness(options => {
+            queueMicrotask(() => options.onload({ status, responseText: '', responseHeaders: 'X-Fixture: retry' }));
+        });
+        fixture.load('vaft/twitch-brave-fix.user.js');
+        const response = await fixture.window.fetch('https://gql.twitch.tv/gql');
+        if (status === 0) {
+            assert.deepEqual(await response.json(), { errors: [{ message: 'failed integrity check' }] });
+        } else {
+            assert.equal(response.status, status);
+            assert.equal(response.headers.get('x-fixture'), 'retry');
+            assert.equal(response.body, null);
+        }
+        assert.equal(fixture.timers.size, 0);
+    }
+});
+
 for (const body of [
     [{ data: { mutation: { id: 'already-written' } } }, { errors: [{ message: 'failed integrity check' }] }],
     { data: { mutation: { id: 'already-written' } }, errors: [{ message: 'failed integrity check' }] },
@@ -320,6 +338,7 @@ for (const script of scripts) {
         if (script.file.includes('ublock-origin')) {
             const resource = script.file.includes('brave-fix') ? 'twitch-brave-fix.js' : 'twitch-videoad.js';
             assert.equal(text.split(/\r?\n/)[0], resource + ' text/javascript');
+            assert.doesNotMatch(text, /^[ \t]*\/\/[ \t]*(?:\r?$|#)/m, 'comment can become an all-sites filter');
             return;
         }
         const metadata = new Map([...text.matchAll(/^\/\/ @(\S+)[ \t]+(.+)$/gm)].map(match => [match[1], match[2].trim()]));
@@ -345,6 +364,50 @@ for (const script of scripts) {
     if (script.worker) {
         test(script.file + ' serializes a complete worker', () => {
             acorn.parse(serializedWorker(readScript(script.file)), { ecmaVersion: 2022 });
+        });
+        if (script.file.includes('/vaft') || script.file.startsWith('video-swap-new/')) {
+            test(script.file + ' preserves quoted header values in the generated worker', () => {
+                const AuthorizationHeader = "fixture'\"\\\nheader";
+                const worker = serializedWorker(readScript(script.file), { AuthorizationHeader });
+                const assignment = scriptNodes(worker).find(node => node.type === 'AssignmentExpression'
+                    && node.left.name === 'AuthorizationHeader' && node.right.type === 'Literal');
+                assert.equal(assignment?.right.value, AuthorizationHeader);
+            });
+        }
+    }
+    if (script.file.startsWith('video-swap-new/')) {
+        test(script.file + ' settles relayed bodyless and invalid responses', () => {
+            const worker = serializedWorker(readScript(script.file));
+            const handler = scriptNodes(worker).find(node => node.type === 'IfStatement' && node.test.right?.value === 'FetchResponse');
+            const body = worker.slice(handler.consequent.start, handler.consequent.end);
+            for (const status of [200, 204, 205, 304, 0]) {
+                let response, failure, cleared;
+                const pendingFetchRequests = new Map([['fixture', {
+                    resolve(value) { response = value; },
+                    reject(error) { failure = error; },
+                    timeoutId: 7
+                }]]);
+                const reply = {
+                    id: 'fixture', status, body: status === 200 ? 'body' : '',
+                    headers: { 'X-Fixture': 'preserved' }, url: 'https://gql.twitch.tv/gql'
+                };
+                vm.runInNewContext('(() => ' + body + ')()', {
+                    Response, pendingFetchRequests, e: { data: { value: reply } },
+                    clearTimeout(id) { cleared = id; }
+                });
+                assert.equal(cleared, 7);
+                assert.equal(pendingFetchRequests.size, 0);
+                if (status === 0) {
+                    assert.ok(failure instanceof RangeError);
+                    assert.equal(response, undefined);
+                } else {
+                    assert.equal(failure, undefined);
+                    assert.equal(response.status, status);
+                    assert.equal(response.headers.get('x-fixture'), 'preserved');
+                    assert.equal(response.url, reply.url);
+                    assert.equal(response.body === null, status !== 200);
+                }
+            }
         });
     }
 }
