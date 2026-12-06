@@ -3997,7 +3997,7 @@ twitch-videoad.js text/javascript
             :host { font: 14px/1.5 system-ui, sans-serif; color: #eee; }
             button, input, select { font: inherit; }
             button { padding: 8px 12px; min-height: 36px; cursor: pointer; }
-            button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #72bcff; outline-offset: 2px; }
+            button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid #72bcff; outline-offset: 2px; }
             dialog { color: #eee; background: #202024; border: 1px solid #777; border-radius: 8px; padding: 24px; width: min(460px, calc(100vw - 64px)); max-height: calc(100dvh - 64px); overflow: auto; }
             dialog::backdrop { background: rgb(0 0 0 / 65%); }
             h2 { margin: 0 0 12px; font-size: 20px; }
@@ -4010,6 +4010,8 @@ twitch-videoad.js text/javascript
             .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
             #details { background: #202024; padding: 8px; max-width: 320px; margin-bottom: 8px; }
             #feedback { min-height: 1.5em; }
+            #feedback:empty { min-height: 0; margin: 0; }
+            #playback-improvements ul { margin: 0 0 8px; padding-inline-start: 24px; }
             #event-list { max-height: 180px; overflow: auto; padding-left: 24px; }
             #bug-report { min-height: 180px; font: 12px/1.4 monospace; }
         `;
@@ -4050,6 +4052,10 @@ twitch-videoad.js text/javascript
             ['backupSwapFirst', 'Try backup streams before stripping', true, 'boolean'],
             ['fastAutoplayFirstTry', 'Reuse a successful autoplay fallback', true, 'boolean'],
             ['recoverFromSilentMute', 'Recover from silent player muting', true, 'boolean'],
+            ['alignBackupSequence', 'Align backup segments with the live stream', true, 'boolean', 'Match segment numbering so the player can continue when switching to a backup.'],
+            ['keepBackupSessions', 'Reuse backup stream sessions', true, 'boolean', 'Keep a backup session for up to 60 seconds while it still carries ads.'],
+            ['untrackedReload', 'Recover untracked live playlists', true, 'boolean', 'Reload the player when an untracked live playlist contains ads. Up to twice in 10 minutes.'],
+            ['unhookedPageReload', 'Refresh the page if the player hook is missing', true, 'boolean', 'Refresh Twitch if a player reload fails to attach vaft. Up to once every 10 minutes per tab.'],
             ['disableAdSpoofing', 'Disable ad-completion spoofing', true, 'boolean'],
             ['disablePostBreakWedge', 'Disable post-break video recovery', false, 'boolean'],
             ['disableReloadCap', 'Allow unlimited recovery reloads', false, 'boolean'],
@@ -4081,6 +4087,17 @@ twitch-videoad.js text/javascript
         });
         const feedback = create('p', form);
         feedback.id = 'feedback'; feedback.setAttribute('role', 'status');
+        const improvements = create('details', form);
+        improvements.id = 'playback-improvements';
+        create('summary', improvements, 'Recent playback improvements');
+        const changes = create('ul', improvements);
+        create('li', changes, 'If a readable playlist fails processing, Twitch receives the original playlist.');
+        if (script === 'vaft') {
+            create('li', changes, 'FrankerFaceZ scroll-wheel volume changes survive player reloads.');
+        } else {
+            create('li', changes, 'The player gets the URL and codec of the selected backup rendition.');
+            create('li', changes, 'Optional playlist requests have an eight-second deadline, including the body read.');
+        }
         const timeline = create('details', form);
         timeline.id = 'timeline';
         create('summary', timeline, 'Playback timeline (last 20 events)');

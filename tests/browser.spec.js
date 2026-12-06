@@ -1157,6 +1157,49 @@ for (const file of scripts.filter(script => /^(vaft\/vaft|video-swap-new\/)/.tes
         expect(result).toEqual(['popout', 'popout', 'site']);
     });
 
+    test('synthetic resilience: settings show recent improvements and supported recovery controls in ' + file, async ({ page, context }) => {
+        await boot(page, context, file);
+        const isVaft = file.startsWith('vaft/');
+        const trigger = page.getByRole('button', { name: 'Ad blocker settings', exact: true });
+        const dialog = page.getByRole('dialog', { name: 'Ad blocker settings' });
+        await trigger.click();
+        const improvements = dialog.locator('#playback-improvements');
+        await expect(improvements.getByText('Twitch receives the original playlist', { exact: false })).toBeHidden();
+        await improvements.getByText('Recent playback improvements', { exact: true }).click();
+        await expect(improvements.getByText('Twitch receives the original playlist', { exact: false })).toBeVisible();
+        await expect(improvements).toContainText(isVaft ? 'FrankerFaceZ' : 'eight-second deadline');
+
+        const recoveryFields = [
+            'Align backup segments with the live stream',
+            'Reuse backup stream sessions',
+            'Recover untracked live playlists',
+            'Refresh the page if the player hook is missing'
+        ].map(name => dialog.getByRole('checkbox', { name, exact: true }));
+        if (!isVaft) {
+            for (const field of recoveryFields) await expect(field).toHaveCount(0);
+            return;
+        }
+
+        const advanced = dialog.getByText('Advanced recovery settings', { exact: true });
+        await advanced.click();
+        for (const field of recoveryFields) {
+            await expect(field).toBeChecked();
+            await field.uncheck();
+        }
+        await dialog.getByRole('button', { name: 'Save settings' }).click();
+        await page.reload();
+        expect(await page.evaluate(() => [
+            window.AlignBackupSequence, window.KeepBackupSessions, window.UntrackedReload,
+            localStorage.getItem('twitchAdSolutions_unhookedPageReload')
+        ])).toEqual([false, false, false, 'false']);
+
+        await trigger.click();
+        await advanced.click();
+        for (const field of recoveryFields) await expect(field).not.toBeChecked();
+        await dialog.getByRole('button', { name: 'Reset these settings' }).click();
+        for (const field of recoveryFields) await expect(field).toBeChecked();
+    });
+
     test('synthetic resilience: settings button moves, hides and reopens with the keyboard in ' + file, async ({ page, context }) => {
         await boot(page, context, file);
         const trigger = page.getByRole('button', { name: 'Ad blocker settings', exact: true });
