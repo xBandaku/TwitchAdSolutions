@@ -1,4 +1,4 @@
-## Unreleased
+## v68.5.53 (2026-12-09)
 
 - Stop VAFT from hard-reloading the player during an ad break in which every backup player type carries ads (#90). The frozen-playhead check reloaded a stalled ad backup twice and then logged `Player recovery stopped after 2 attempts`, even though the new player's token carried ads on every type too, so each reload only added more black screen. The check now waits for a clean backup or the end of the break and logs `Ad backup playhead frozen, no reload: every backup type carries ads` once. The loading-circle check and the worker's early reload already skipped this case. A frozen backup that is clean still gets the bounded recovery. This does not make a fully ad-laden break watchable: with nothing clean to switch to, the stripped stream stays frozen until a backup type comes back clean or the break ends.
 - Log `All backup player types ad-laden — taking <type> as last-resort fallback` once per break instead of on every poll. The #90 log repeated it about 60 times in one break, which crowded earlier lines out of the 150-line bug report buffer.
