@@ -155,6 +155,8 @@ npm run test:browser   # offline Twitch fixtures in Chromium, Firefox and WebKit
 npm run test:package   # builds release-artifact/ with SHA256SUMS
 ```
 
+CI runs the tests on Node 24 (Ubuntu) and Node 22 (Windows) and the browser fixtures in Chromium. Firefox and WebKit run after a merge to master and again before each release. PRs that only touch Markdown run source lint only.
+
 <details>
 <summary>Live testing</summary>
 
