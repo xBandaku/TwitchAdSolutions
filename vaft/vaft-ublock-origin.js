@@ -37,7 +37,7 @@ twitch-videoad.js text/javascript
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 137;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 138;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'uBlock Origin';
     tasLog('[AD DEBUG] TwitchAdSolutions vaft v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
@@ -1975,7 +1975,10 @@ twitch-videoad.js text/javascript
                                     // loop would engage even when a clean alternate was available on another
                                     // player type.
                                     if (hasAdTags(m3u8Text) && playerTypeIndex >= playerTypesToTry.length - 1) {
-                                        tasLog('[AD DEBUG] All backup player types ad-laden — taking ' + playerType + ' as last-resort fallback (strip+recovery path will engage)');
+                                        if (!streamInfo.LoggedLastResortThisBreak) {
+                                            streamInfo.LoggedLastResortThisBreak = true;
+                                            tasLog('[AD DEBUG] All backup player types ad-laden — taking ' + playerType + ' as last-resort fallback (strip+recovery path will engage)');
+                                        }
                                         backupPlayerType = playerType;
                                         backupM3u8 = m3u8Text;
                                         postStreamMessage(streamInfo, { key: 'TASDiagnostic', event: 'backup-selected', playerType, quality: backupQuality, durationMs: Date.now() - backupSearchStart });
@@ -2221,6 +2224,7 @@ twitch-videoad.js text/javascript
                 streamInfo.ActiveBackupWasClean = false;
                 streamInfo.AllBackupsAdLaden = false;
                 streamInfo.LoggedEarlyReloadSkipThisBreak = false;
+                streamInfo.LoggedLastResortThisBreak = false;
                 // A no-strip break needs a reset only if backup playback changed the media source.
                 if (!hadStrippedSegments) {
                     tasLog(streamInfo.LastCommittedBackupPlayerType
@@ -2911,6 +2915,7 @@ twitch-videoad.js text/javascript
                     watch.stalledAt = 0;
                     watch.reloadUsed = false;
                     watch.hasPlayed = watch.hasPlayed || watch.channelHasPlayed;
+                    watch.loggedAdLadenSkip = false;
                 }
                 watch.inAdBreak = !!playerBufferState.inAdBreak;
                 const postBreakWatch = !watch.inAdBreak && now < watch.postBreakUntil;
@@ -2940,7 +2945,15 @@ twitch-videoad.js text/javascript
                             }
                         }
                         const stallThreshold = video.readyState <= 2 && bufferedAhead <= 0.1 ? 3000 : 8000;
-                        if (now - watch.stalledAt >= stallThreshold) {
+                        if (now - watch.stalledAt >= stallThreshold && playerBufferState.inAdBreak && playerBufferState.allBackupsAdLaden) {
+                            // A new player gets a new token, which carries ads on every type too (#90 field log: two
+                            // hard reloads mid-break, then "recovery stopped"). Wait for a clean backup or the break end.
+                            if (!watch.loggedAdLadenSkip) {
+                                watch.loggedAdLadenSkip = true;
+                                tasLog('[AD DEBUG] Ad backup playhead frozen, no reload: every backup type carries ads, waiting for a clean backup or the end of the break');
+                            }
+                            watch.stalledAt = 0;
+                        } else if (now - watch.stalledAt >= stallThreshold) {
                             tasLog('[AD DEBUG] ' + (postBreakWatch ? 'Post-ad' : 'Ad backup') + ' playhead frozen for ' + ((now - watch.stalledAt) / 1000).toFixed(1)
                                 + 's (readyState=' + video.readyState + ', networkState=' + video.networkState
                                 + ', bufferedRanges=' + video.buffered.length + ', stripping=' + isActivelyStrippingAds + ') - hard reload');
@@ -3851,7 +3864,7 @@ twitch-videoad.js text/javascript
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.52',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.53',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -4415,7 +4428,7 @@ twitch-videoad.js text/javascript
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('vaft', '68.5.52');
+        initializeTASControls('vaft', '68.5.53');
         if (document.getElementById('seventv-extension')) {
             tasLog('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }
