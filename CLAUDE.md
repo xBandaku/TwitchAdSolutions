@@ -5,7 +5,7 @@ Twitch ad-blocking scripts that run in the twitch.tv page, loaded either by a us
 ## Stack
 
 - Plain browser JavaScript (ES2022), no build step, no bundler. Each script file is shipped exactly as committed; install/update URLs point at `raw/master`.
-- Dev tooling only: Node 22/24, npm, ESLint 10 (+ `eslint-suppressions.json` baseline), Playwright 1.64 (Chromium/Firefox/WebKit), acorn (AST checks), Python 3 (Discord notify script + `test:package`).
+- Dev tooling only: Node 22/24, npm, ESLint 10 (+ `eslint-suppressions.json` baseline), Playwright 1.65 (Chromium/Firefox/WebKit), acorn (AST checks), Python 3 (Discord notify script + `test:package`).
 
 ## Layout
 
@@ -98,7 +98,8 @@ Functions serialized with `.toString()` into the worker blob cannot reference ou
 - Latest release v68.5.53 (2026-12-09, PR 91, issue 90): while every backup type carries ads, vaft no longer hard-reloads a frozen ad backup mid-break, and logs the last-resort fallback once per break; confirmed live on streamerhouse. `live:background` gained `--skip-breaks`. Follow-ups: end-of-break log says `stripped 0` after all-stripped polls; breaks joined at page load stay black after a clean backup appears. v68.5.50-52 (2026-12-05/06): ad-signifier metadata fix, upstream playback hardening, recovery options in settings panel, CodeQL advanced setup.
 - Earlier: v68.5.49 (2026-11-26): vaft skips the post-break video-wedge check while the page is hidden and no Picture-in-Picture window is open.
 - Previous: v68.5.48 (PR 76, issue 74): vaft defers player reloads and pause/play while the page is hidden; confirmed live that 68.5.47 still stalls via the auto-PiP pause/play. Earlier: v68.5.47 (issue 74): vaft reloads in a hidden tab keep the playing player (soft, token refreshed) instead of building a new one that stays stopped until the tab is shown; position-jump drift check now subtracts elapsed time. v68.5.46 (PR 73) vaft adds `[AD DEBUG]` console lines to the bug report; v68.5.45 (PR 72) vaft ports from the Helli24 fork; v68.5.44 (PRs 65-69) sync guard tests, video-swap-new audio-only backup merge fix, vaft post-reload pinned-backup probe fix.
-- PR #70 merged after v68.5.44: release workflow split into read-only `build` and write-only `publish` jobs, actions pinned to commit SHAs.- Open PR #57: Dependabot bump of @playwright/test 1.64.1 -> 1.65.1.
+- PR #70 merged after v68.5.44: release workflow split into read-only `build` and write-only `publish` jobs, actions pinned to commit SHAs.
+- Dependabot PRs cleared 2026-12-09: #57 (Playwright 1.65.1), #88 (setup-node 7.2.0, action-gh-release 3.0.5), #89 (Playwright 1.65.2, globals 17.15.0).
 - Decided: keep `@updateURL`/`@downloadURL` and README install links on `raw/master`, not release asset links.
 - Suggested, not done: branch protection "include administrators" (owner's setting).
 - The "Violentmonkey test" copy (`vaft/vaft-violentmonkey.user.js`) was removed with its test-harness entries; Violentmonkey users install `vaft/vaft.user.js`.
