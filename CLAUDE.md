@@ -41,6 +41,7 @@ npm run test:browser [-- --project=chromium]
 npm run test:package             # writes release-artifact/ + SHA256SUMS (needs real python on PATH)
 npm run capture:playlist -- <channel> <out.json> [playerType] [v1|v2]
 npm run live:background -- <channel> [--hide tab|minimize|none] [--no-auto-pip]   # live hidden-tab ad-break run, see README
+# good live ad-test channel: streamerhouse (runs ads regularly)
 npm run test:regression -- <before-ref> <test-name-pattern> <expected-error>
 npm run benchmark
 ```

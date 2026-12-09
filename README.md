@@ -135,6 +135,7 @@ npm run test:package
 - `npm test` runs captured-playlist replays (`tests/fixtures/`), synthetic resilience checks, and repository/sync tests.
 - `npm run capture:playlist -- <channel> <out.json> [playerType] [v1|v2]` records a sanitized live playlist fixture.
 - `npm run live:background -- <channel>` runs a hidden-tab playback check in Chrome (`--help` lists options).
+- For live ad-break checks, [streamerhouse](https://www.twitch.tv/streamerhouse) is a good test channel: it runs ads regularly.
 
 ## Credits and license
 
