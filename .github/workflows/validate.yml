@@ -20,19 +20,54 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      if: github.event_name == 'pull_request'
+      with:
+        fetch-depth: 0
+    # Markdown-only PRs cannot change script behaviour, so they skip the test and browser jobs.
+    - id: diff
+      env:
+        BASE: ${{ github.event.pull_request.base.sha }}
+        HEAD: ${{ github.event.pull_request.head.sha }}
+      run: |
+        if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+          echo code=true >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        changed=$(git diff --name-only "$BASE...$HEAD")
+        echo "$changed"
+        if echo "$changed" | grep -qvE '\.md$|^LICENSE$'; then
+          echo code=true >> "$GITHUB_OUTPUT"
+        else
+          echo code=false >> "$GITHUB_OUTPUT"
+        fi
+
   validate:
     name: Node ${{ matrix.node }} on ${{ matrix.os }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
+      # One pairing per OS still covers both Node versions; the package build runs on Node 24.
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        node: ['22', '24']
+        include:
+        - os: ubuntu-latest
+          node: '24'
+        - os: windows-latest
+          node: '22'
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: ${{ matrix.node }}
         cache: npm
@@ -58,6 +93,8 @@ jobs:
 
   workflows:
     name: Workflow lint
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -73,7 +110,7 @@ jobs:
     timeout-minutes: 5
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: '24'
         cache: npm
@@ -84,15 +121,18 @@ jobs:
 
   browser:
     name: ${{ matrix.browser }} fixtures
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
+      # Firefox and WebKit run after merge to master and in release.yml, which tests all three before publishing.
       matrix:
-        browser: [chromium, firefox, webkit]
+        browser: ${{ fromJSON(github.event_name == 'pull_request' && '["chromium"]' || '["chromium", "firefox", "webkit"]') }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: '24'
         cache: npm
@@ -112,14 +152,15 @@ jobs:
         if-no-files-found: error
         retention-days: 7
 
-  release-tests:
-    name: release-tests
-    needs: validate
+  passed:
+    name: Checks passed
+    needs: [changes, validate, workflows, lint, browser]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-    - name: Require the matrix containing release tests to pass
+    - name: Require every job to pass or be skipped for a docs-only change
       env:
-        RESULT: ${{ needs.validate.result }}
-      run: test "$RESULT" = success
+        RESULTS: ${{ toJSON(needs) }}
+      run: |
+        echo "$RESULTS" | jq -e '.changes.result == "success" and ([.[].result] | all(. == "success" or . == "skipped"))'

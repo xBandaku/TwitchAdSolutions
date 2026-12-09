@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseArgs, summarize } = require('./background');
+const { parseArgs, summarize, newTASLogLines } = require('./background');
 
 const sample = (at, phase, time, inAdBreak, hidden = phase === 'hidden') => ({
     at: at * 1000, phase, state: { time, inAdBreak, hidden, paused: false }
@@ -89,4 +89,28 @@ test('synthetic resilience: background harness does not count a seek as post-bre
     assert.equal(summarize(samples).exitCode, 2, 'changing currentTime on a paused video cannot pass');
     samples.push(sample(12, 'hidden', 33, false), sample(15, 'hidden', 36, false), sample(18, 'hidden', 39, false));
     assert.equal(summarize(samples).exitCode, 0, 'playback can establish a new observation window');
+});
+
+test('synthetic resilience: background harness can wait past the first breaks', () => {
+    assert.equal(parseArgs(['streamerhouse']).skipBreaks, 0);
+    assert.equal(parseArgs(['streamerhouse', '--skip-breaks', '1']).skipBreaks, 1);
+    assert.throws(() => parseArgs(['streamerhouse', '--skip-breaks', '1.5']), /whole number/);
+    const samples = [sample(0, 'hidden', 1, true)];
+    for (let at = 3; at <= 30; at += 3) samples.push(sample(at, 'hidden', at + 1, false));
+    assert.equal(summarize(samples, 6, 1).adEndedHidden, false, 'the skipped break does not count');
+    assert.equal(summarize(samples, 6, 1).exitCode, 2);
+    samples.push(sample(33, 'hidden', 34, true), sample(36, 'hidden', 37, true));
+    for (let at = 39; at <= 60; at += 3) samples.push(sample(at, 'hidden', at + 1, false));
+    const summary = summarize(samples, 6, 1);
+    assert.equal(summary.adEndedHidden, true);
+    assert.equal(summary.exitCode, 0);
+});
+
+test('synthetic resilience: background harness logs worker lines from the vaft buffer once', () => {
+    const seen = new Set(), consoleTexts = new Set(['[AD DEBUG] page line']);
+    const entries = [{ atMs: 1, text: '[AD DEBUG] page line' }, { atMs: 2, text: '[AD DEBUG] Blocking ads (site-IOS)' }];
+    assert.deepEqual(newTASLogLines(entries, seen, consoleTexts), ['[AD DEBUG] Blocking ads (site-IOS)']);
+    entries.push({ atMs: 3, text: '[AD DEBUG] Blocking ads (site-IOS)' });
+    assert.deepEqual(newTASLogLines(entries.slice(1), seen, consoleTexts), ['[AD DEBUG] Blocking ads (site-IOS)']);
+    assert.deepEqual(newTASLogLines(entries, seen, consoleTexts), []);
 });
