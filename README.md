@@ -1,149 +1,174 @@
 <h1 align="center">TwitchAdSolutions</h1>
 
 <p align="center">
-  <a href="https://github.com/xBandaku/TwitchAdSolutions/releases"><img src="https://img.shields.io/github/v/release/xBandaku/TwitchAdSolutions?display_name=tag&label=version" alt="Latest version"></a>
-  <a href="https://github.com/xBandaku/TwitchAdSolutions/stargazers"><img src="https://img.shields.io/github/stars/xBandaku/TwitchAdSolutions?style=flat" alt="GitHub stars"></a>
-  <a href="https://github.com/xBandaku/TwitchAdSolutions/releases"><img src="https://img.shields.io/github/downloads/xBandaku/TwitchAdSolutions/total?label=downloads" alt="Total downloads"></a>
+  Twitch ad-blocking scripts for userscript managers and uBlock Origin.<br>
+  During ads they switch to an ad-free backup stream, or strip the ad segments when no backup is clean.
 </p>
 
 <p align="center">
-  Twitch ad-blocking scripts for userscript managers and uBlock Origin. Start with <strong>vaft</strong>.<br>
-  Playback may pause or temporarily drop to 360p during ads.
+  <a href="https://github.com/xBandaku/TwitchAdSolutions/releases"><img src="https://img.shields.io/github/v/release/xBandaku/TwitchAdSolutions?display_name=tag&label=version" alt="Latest version"></a>
+  <a href="https://github.com/xBandaku/TwitchAdSolutions/actions/workflows/validate.yml"><img src="https://img.shields.io/github/actions/workflow/status/xBandaku/TwitchAdSolutions/validate.yml?branch=master&label=checks" alt="Project checks"></a>
+  <a href="https://github.com/xBandaku/TwitchAdSolutions/releases"><img src="https://img.shields.io/github/downloads/xBandaku/TwitchAdSolutions/total?label=downloads" alt="Total downloads"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/xBandaku/TwitchAdSolutions" alt="MIT license"></a>
 </p>
 
 <p align="center">
   <a href="#install">Install</a> ·
-  <a href="#scripts">Scripts</a> ·
-  <a href="#configuration">Configuration</a> ·
+  <a href="#settings">Settings</a> ·
   <a href="#troubleshooting">Troubleshooting</a> ·
-  <a href="#development">Development</a>
+  <a href="#development">Development</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 ## Install
 
-Use one Twitch-specific ad blocker at a time. Remove older TwitchAdSolutions installations first, then choose one method below.
+Run one Twitch ad blocker at a time. Remove any older TwitchAdSolutions install before adding a new one.
 
-### Violentmonkey
+| Script | Userscript | uBlock Origin | Use it when |
+| --- | --- | --- | --- |
+| **vaft** | [Install](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/vaft.user.js) | [Resource URL](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/vaft-ublock-origin.js) | Start here. |
+| video-swap-new | [Install](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/video-swap-new/video-swap-new.user.js) | [Resource URL](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/video-swap-new/video-swap-new-ublock-origin.js) | vaft misbehaves for you. It uses a different backup-stream implementation. |
+| twitch-brave-fix | [Install](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/twitch-brave-fix.user.js) | [Resource URL](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/twitch-brave-fix-ublock-origin.js) | You use Brave. Add it next to vaft or video-swap-new, not instead of them. |
 
-1. Install [Violentmonkey](https://violentmonkey.github.io/).
-2. Open [vaft.user.js](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/vaft.user.js) and confirm installation. If your browser downloads the file, import it through Violentmonkey's dashboard.
+Playback can pause briefly or drop to 360p while an ad break runs. vaft tries to restore full quality when the break ends.
+
+### Userscript manager
+
+1. Install [Violentmonkey](https://violentmonkey.github.io/), [Tampermonkey](https://www.tampermonkey.net/) or [Userscripts for Safari](https://apps.apple.com/us/app/userscripts/id1463298887). Greasemonkey does not work.
+2. Open the vaft **Install** link above and confirm. If the browser downloads the file instead, import it from the manager's dashboard.
 3. Reload Twitch.
 
-[Tampermonkey](https://www.tampermonkey.net/) and [Userscripts for Safari](https://apps.apple.com/us/app/userscripts/id1463298887) also work. Greasemonkey is incompatible. See [troubleshooting](issues.md) for userscript permissions.
+On Chrome with a Manifest V3 manager such as Tampermonkey, turn on **Allow user scripts** in the extension's details page first ([more](issues.md)).
 
 ### uBlock Origin
 
-1. Open the uBlock Origin dashboard, add this to **My filters**, and apply changes:
+1. In the uBlock Origin dashboard, add this line to **My filters** and apply:
 
    ```text
    twitch.tv##+js(twitch-videoad)
    ```
 
-2. In **Settings**, enable **I am an advanced user** and open the cog beside it.
-3. Set `userResourcesLocation` and apply changes (if you already use custom resources, append the URL separated by a space—see uBlock Origin's [advanced settings](https://github.com/gorhill/uBlock/wiki/Advanced-settings#userresourceslocation)):
+2. In **Settings**, tick **I am an advanced user**, then click the cog next to it.
+3. Set `userResourcesLocation` to the resource URL and apply:
 
    ```text
    userResourcesLocation https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/vaft-ublock-origin.js
    ```
 
-4. Disable and re-enable uBlock Origin (or restart your browser), then reload Twitch.
+   If the setting already holds other URLs, add this one after them, separated by a space ([uBlock docs](https://github.com/gorhill/uBlock/wiki/Advanced-settings#userresourceslocation)).
+4. Disable and re-enable uBlock Origin, or restart the browser, then reload Twitch.
 
-To uninstall, remove the filter and this resource URL. Set `userResourcesLocation` back to `unset` only if no other custom resources remain.
+<details>
+<summary>Uninstalling the uBlock Origin version</summary>
 
-## Scripts
+Remove the `twitch.tv##+js(twitch-videoad)` filter and the resource URL. Set `userResourcesLocation` back to `unset` only if no other custom resources are left.
 
-`vaft` tries backup streams first, then strips ad segments if none are available. If it does not work for you, try `video-swap-new`, which uses a different backup-stream implementation.
+</details>
 
-| Script | Userscript | uBlock Origin |
-| --- | --- | --- |
-| vaft (recommended) | [Install](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/vaft.user.js) | [Resource](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/vaft-ublock-origin.js) |
-| video-swap-new | [Install](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/video-swap-new/video-swap-new.user.js) | [Resource](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/video-swap-new/video-swap-new-ublock-origin.js) |
-| twitch-brave-fix (Brave only, add alongside vaft or video-swap-new) | [Install](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/twitch-brave-fix.user.js) | [Resource](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/twitch-brave-fix-ublock-origin.js) |
+## Settings
 
-The Brave helper works around Brave fingerprint checks on Twitch requests and skips installation on other browsers. Retrying rejected requests with rewritten headers requires the userscript version.
+Nothing needs configuring. To change behaviour in vaft or video-swap-new, click **Ad blocker settings** in the bottom-right corner of Twitch. From there you can:
 
-## Configuration
+- change playback and recovery options (reload Twitch after saving)
+- move or hide the button; **Alt+Shift+A** reopens the panel when it is hidden
+- read **Recent playback improvements**
+- export or import your settings as JSON
 
-No configuration is required.
-
-### Settings panel
-
-In `vaft` and `video-swap-new`, click **Ad blocker settings** in the bottom-right corner of Twitch to configure playback, move or hide the button (press **Alt+Shift+A** outside a text field to reopen it), view **Recent playback improvements**, or export/import settings as JSON. Button position and visibility apply immediately; reload Twitch after saving playback changes.
-
-In `vaft`, **Advanced recovery settings** exposes recovery toggles (`alignBackupSequence`, `keepBackupSessions`, `backupTokensSignedOut`, `liveMarkerBreakEnd`, `untrackedReload`, `unhookedPageReload`) plus **Refresh the page if player recovery fails** (off by default, rate-limited to once every 5 minutes per tab; a page refresh can trigger another ad and interrupt chat).
+vaft puts its extra options under **Advanced recovery settings**. One of them, **Refresh the page if player recovery fails**, is off by default because a page refresh can start another ad and interrupts chat. When on, it runs at most once every 5 minutes per tab.
 
 ### Diagnostics
 
-Enable **Show backup and recovery status** to display the active backup type, resolution, worker hook status, and latest recovery request, or expand **Playback timeline** for recent events. **Export diagnostics** saves the local event log, and **Generate bug report** prepares a pre-filled issue template (including recent redacted `[AD DEBUG]` console lines in `vaft`). Nothing is sent automatically—review the output before sharing.
+Turn on **Show backup and recovery status** to see the active backup type, resolution, worker hook status and latest recovery request on the player. **Playback timeline** lists recent events. **Export diagnostics** saves the local event log, and **Generate bug report** fills in an issue template; in vaft it includes recent `[AD DEBUG]` console lines with channel names, URLs and tokens redacted. Nothing is sent anywhere until you submit it yourself, so read it first.
 
-### Advanced settings
+<details>
+<summary>All settings as <code>localStorage</code> keys</summary>
 
-Console overrides use the `twitchAdSolutions_` prefix in `localStorage`. For example, to hide the "Blocking ads" banner:
+<br>
 
-```js
-localStorage.setItem('twitchAdSolutions_hideAdOverlay', 'true');
-```
-
-To restore the default, remove the key and reload:
+Every setting is stored in `localStorage` under the prefix `twitchAdSolutions_`, so you can also set one from the browser console on twitch.tv and reload:
 
 ```js
-localStorage.removeItem('twitchAdSolutions_hideAdOverlay');
+localStorage.setItem('twitchAdSolutions_hideAdOverlay', 'true');   // set
+localStorage.removeItem('twitchAdSolutions_hideAdOverlay');        // back to default
 ```
 
-| Setting | Default | Effect |
+**vaft and video-swap-new**
+
+| Key | Default | Effect |
 | --- | --- | --- |
-| `reloadPlayerAfterAd` | `true` | Prefer reloading after ads. Set to `false` to prefer pause/play (required recovery reloads still run). |
-| `playerType` | `popout` | Player type for token requests: `popout`, `embed`, `site`, or `autoplay` (`autoplay` can cap quality at 360p). |
-| `hideAdOverlay` | Unset | Set to `true` to hide the "Blocking ads" banner. |
-| `pinBackupPlayerType` | vaft: `true`; video-swap-new: `false` | Remember successful backup types (never pins `autoplay`). |
-| `reloadCooldownSeconds` | `30` | Minimum seconds between reloads (`0` disables the cooldown; some recovery paths bypass it). |
-| `disableReloadCap` | Unset; vaft only | Set to `true` to allow repeated buffer-monitor reloads (may cause reload loops). |
-| `preferLowQualityBackup` | `true`; vaft only | Allow the 360p `autoplay` fallback and stalled-stripping recovery. |
-| `backupSwapFirst` | `true`; vaft only | Try backup streams first; set to `false` to strip ad segments first. |
-| `earlyReloadPollThreshold` | vaft: `3`; video-swap-new: `5` | Consecutive fully stripped polls (~2 s each) before an early reload (`0` disables). |
-| `driftCorrectionRate` | `1.1`; vaft only | Playback speed used to catch up to live after a reload (`0` disables). |
-| `fastAutoplayFirstTry` | `true`; vaft only | Try `autoplay` first when the previous break ended on it; `false` always probes Source backups first. |
-| `recoverFromSilentMute` | `true`; vaft only | Unmute after a reload if you had unmuted earlier in the session. |
-| `disableAdSpoofing` | `true`; vaft only | Skip sending ad-tracking beacons. |
-| `disablePostBreakWedge` | Unset; vaft only | Set to `true` to disable recovery when video freezes with audio playing after a break. |
-| `iosSoftReload` | `true`; vaft only | Keep the existing player element when reloading on Apple touch devices. |
-| `alignBackupSequence` | `true`; vaft only | Align backup segment numbering with the live stream so the player does not skip segments. |
-| `keepBackupSessions` | `true`; vaft only | Reuse an ad-laden backup session for up to 60 s instead of requesting a new preroll every poll. |
-| `backupTokensSignedOut` | `true`; vaft only | Request backup stream tokens as a signed-out viewer, so backups do not inherit your account's ad break. Your own stream stays signed in. Set to `false` to send your login with backup requests. |
-| `liveMarkerBreakEnd` | `true`; vaft only | End a break once Twitch marks the stream live again, instead of waiting 20-30 s for the old ad markers to leave the playlist. |
-| `untrackedReload` | `true`; vaft only | Reload the player (up to twice in 10 min) when an untracked live playlist carries ads. |
-| `unhookedPageReload` | `true`; vaft only | Reload the page once (at most every 10 min per tab) if a player reload fails to hook the worker. |
+| `playerType` | `popout` | Player type for token requests: `popout`, `embed`, `site`, `mobile_web` or `autoplay`. `autoplay` can cap quality at 360p. |
+| `reloadPlayerAfterAd` | `true` | Reload the player after ads. `false` prefers pause/play, though required recovery reloads still run. |
+| `pinBackupPlayerType` | vaft `true`, video-swap-new `false` | Remember the backup type that worked last. `autoplay` is never pinned. |
+| `hideAdOverlay` | `false` | Hide the "Blocking ads" banner. |
+| `reloadCooldownSeconds` | `30` | Minimum seconds between reloads. `0` disables it; some recovery paths ignore it. |
+| `earlyReloadPollThreshold` | vaft `3`, video-swap-new `5` | Fully stripped playlist polls (about 2 s each) before an early reload. `0` disables. |
 
-During an `autoplay` backup, Twitch's quality menu may still display Source while playback is at 360p. `vaft` attempts to restore full quality when the break ends.
+**vaft only**
+
+| Key | Default | Effect |
+| --- | --- | --- |
+| `backupSwapFirst` | `true` | Try backup streams first. `false` strips ad segments first. |
+| `preferLowQualityBackup` | `true` | Allow the 360p `autoplay` fallback and stalled-stripping recovery. |
+| `fastAutoplayFirstTry` | `true` | Try `autoplay` first when the previous break ended on it. `false` always probes full-quality backups first. |
+| `driftCorrectionRate` | `1.1` | Playback speed used to catch up to live after a reload. `0` disables. |
+| `recoverFromSilentMute` | `true` | Unmute after a reload if you had unmuted earlier in the session. |
+| `alignBackupSequence` | `true` | Number backup segments to match the live stream so the player does not skip them. |
+| `keepBackupSessions` | `true` | Reuse a backup session that still has ads for up to 60 s instead of requesting a new preroll on every poll. |
+| `backupTokensSignedOut` | `true` | Request backup tokens as a signed-out viewer so backups do not inherit your account's ad break. Your own stream stays signed in. |
+| `liveMarkerBreakEnd` | `true` | End a break as soon as Twitch marks the stream live again, instead of waiting 20-30 s for old ad markers to leave the playlist. |
+| `untrackedReload` | `true` | Reload the player, up to twice in 10 minutes, when an untracked live playlist carries ads. |
+| `unhookedPageReload` | `true` | Refresh the page, at most once every 10 minutes per tab, if a player reload fails to attach vaft. |
+| `pageRefreshFallback` | `false` | Refresh the page after two failed player resets. At most once every 5 minutes per tab. |
+| `disableAdSpoofing` | `true` | Skip sending ad-completion beacons. |
+| `disablePostBreakWedge` | `false` | Turn off recovery for video that freezes after a break while audio keeps playing. |
+| `disableReloadCap` | `false` | Allow repeated buffer-monitor reloads. Can cause reload loops. |
+| `iosSoftReload` | `true` | Keep the existing player element when reloading on Apple touch devices. |
+
+During an `autoplay` backup, Twitch's quality menu can still say Source while the video is 360p.
+
+</details>
 
 ## Troubleshooting
 
-Verify the script is enabled with the required browser permissions, reload Twitch, and disable other Twitch-specific ad blockers or conflicting player extensions.
+First check that the script is enabled and has the permissions it needs, that no other Twitch ad blocker is running, and reload the page. Open the developer console on a stream: vaft prints `[AD DEBUG] TwitchAdSolutions vaft v<version> loading` when it starts.
 
-See [troubleshooting](issues.md) for freezing, buffering, and missing injection, [full-list.md](full-list.md) for other Twitch ad-blocking options, or [open a bug report](https://github.com/xBandaku/TwitchAdSolutions/issues/new) with your browser, script version, extensions, and `[AD DEBUG]` console logs.
+### Known extension conflicts
+
+These extensions change the same Twitch requests and are known to break the scripts: 7TV, TTV-AB, Purple AdBlock and TwitchNoSub. Disable them on twitch.tv.
+
+### More help
+
+- [issues.md](issues.md): freezing, buffering, black screens and scripts that never load
+- [DEBUG.md](DEBUG.md): opening the console and reading the `[AD DEBUG]` lines
+- [full-list.md](full-list.md): other ways to block Twitch ads, including mobile
+- [Open a bug report](https://github.com/xBandaku/TwitchAdSolutions/issues/new?template=bug_report.yml) with your browser, script version, extensions and console log, or attach the output of **Generate bug report**
 
 ## Development
 
-See [REQUIREMENTS.md](REQUIREMENTS.md) for prerequisites and full setup instructions.
+Plain browser JavaScript with no build step; every script ships exactly as committed. [REQUIREMENTS.md](REQUIREMENTS.md) covers prerequisites and setup, including Windows.
 
 ```sh
 npm ci --ignore-scripts
-npm test
+npm test               # captured playlist replays, synthetic resilience checks, repository and sync tests
 npm run lint
-npm run test:browser
-npm run test:package
+npm run test:browser   # offline Twitch fixtures in Chromium, Firefox and WebKit (run npx playwright install once)
+npm run test:package   # builds release-artifact/ with SHA256SUMS
 ```
 
-- `npm test` runs captured-playlist replays (`tests/fixtures/`), synthetic resilience checks, and repository/sync tests.
+<details>
+<summary>Live testing</summary>
+
+<br>
+
 - `npm run capture:playlist -- <channel> <out.json> [playerType] [v1|v2]` records a sanitized live playlist fixture.
-- `npm run live:background -- <channel>` runs a hidden-tab playback check in Chrome (`--help` lists options). Its `log.txt` also records vaft's worker-side `[AD DEBUG]` lines from the bug-report buffer.
-- For live ad-break checks, [streamerhouse](https://www.twitch.tv/streamerhouse) is a good test channel: it runs ads regularly.
-- Joining a channel usually lands in a preroll or a break already running. To test a break that starts while the stream is playing, add `--skip-breaks 1` and a longer `--seconds`.
+- `npm run live:background -- <channel>` runs a hidden-tab playback check in Chrome; `--help` lists the options. Its `log.txt` includes vaft's worker-side `[AD DEBUG]` lines.
+- [streamerhouse](https://www.twitch.tv/streamerhouse) runs ads regularly, which makes it a good channel for live ad-break checks.
+- Joining a channel usually lands in a preroll or a break already in progress. To test a break that starts while the stream is playing, add `--skip-breaks 1` and a longer `--seconds`.
+
+</details>
 
 ## Credits and license
 
-Fork of [ryanbr/TwitchAdSolutions](https://github.com/ryanbr/TwitchAdSolutions), originally based on [pixeltris/TwitchAdSolutions](https://github.com/pixeltris/TwitchAdSolutions).
+Fork of [ryanbr/TwitchAdSolutions](https://github.com/ryanbr/TwitchAdSolutions), itself based on [pixeltris/TwitchAdSolutions](https://github.com/pixeltris/TwitchAdSolutions). Thanks to [@ryanbr](https://github.com/ryanbr) for maintaining upstream and for the research and fixes ported here, and to [@Helli24](https://github.com/Helli24) ([Helli24/TwitchAdSolutions](https://github.com/Helli24/TwitchAdSolutions)) for the vaft alignment, recovery and live-marker fixes.
 
-Thanks to [@ryanbr](https://github.com/ryanbr) for maintaining the upstream project and for the research and fixes selectively incorporated into this fork, and to [@Helli24](https://github.com/Helli24) ([Helli24/TwitchAdSolutions](https://github.com/Helli24/TwitchAdSolutions)) for the ported vaft alignment, recovery and live-marker fixes.
-
-[MIT](LICENSE). See [releases](https://github.com/xBandaku/TwitchAdSolutions/releases) for versioned downloads and [CHANGELOG.md](CHANGELOG.md) for release history.
+Released under the [MIT license](LICENSE). Versioned downloads are on the [releases page](https://github.com/xBandaku/TwitchAdSolutions/releases) and history is in [CHANGELOG.md](CHANGELOG.md).
