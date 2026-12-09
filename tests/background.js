@@ -16,6 +16,8 @@ Options:
   --no-auto-pip         start Chrome with automatic Picture-in-Picture disabled (best effort)
   --seconds <n>         maximum hidden time before giving up on an ad break (default 300)
   --after-break <n>     seconds to keep the page hidden after the break ends (default 90)
+  --skip-breaks <n>     let the first n ad breaks end without stopping, so a later break hits a stream that
+                        was already playing (default 0; raise --seconds to match)
   --visible <n>         seconds to sample after showing the page again (default 25)
   --out <dir>           output folder (default background-runs/<time>-<channel>)
   --port <n>            DevTools port (default 9333)
@@ -24,8 +26,8 @@ Exit code 0: an ad break ended while hidden and playback kept advancing. 1: a st
 2: the run did not establish a hidden ad break end and enough post-break playback evidence.`;
 
 function parseArgs(argv) {
-    const options = { script: 'vaft/vaft.user.js', chrome: null, hide: 'tab', autoPip: true, seconds: 300, afterBreak: 90, visible: 25, out: null, port: 9333 };
-    const numbers = { '--seconds': 'seconds', '--after-break': 'afterBreak', '--visible': 'visible', '--port': 'port' };
+    const options = { script: 'vaft/vaft.user.js', chrome: null, hide: 'tab', autoPip: true, seconds: 300, afterBreak: 90, visible: 25, out: null, port: 9333, skipBreaks: 0 };
+    const numbers = { '--seconds': 'seconds', '--after-break': 'afterBreak', '--visible': 'visible', '--port': 'port', '--skip-breaks': 'skipBreaks' };
     const strings = { '--script': 'script', '--chrome': 'chrome', '--hide': 'hide', '--out': 'out' };
     const positional = [];
     for (let i = 0; i < argv.length; i++) {
@@ -38,6 +40,7 @@ function parseArgs(argv) {
             if (numbers[arg]) {
                 const number = Number(value);
                 if (!Number.isFinite(number) || number < 0) throw new Error(arg + ' must be a non-negative number');
+                if (arg === '--skip-breaks' && !Number.isInteger(number)) throw new Error(arg + ' must be a whole number');
                 options[numbers[arg]] = number;
             } else {
                 options[strings[arg]] = value;
@@ -60,15 +63,15 @@ function isHiddenSample(sample) {
 
 // A stall is a sample where currentTime has not moved for at least stallSeconds. Frame counts are not used:
 // Chrome stops decoding video for a hidden page while audio and currentTime keep going.
-function summarize(samples, stallSeconds = 6) {
+function summarize(samples, stallSeconds = 6, skipBreaks = 0) {
     const summary = { adSeen: false, adEndedHidden: false, stallsAfterBreak: 0, longestStallSeconds: 0, playingAfterShow: null };
-    let adInProgress = false;
+    let adInProgress = false, breaksEnded = 0;
     let lastTime = null, lastSampleAt = null, lastMoveAt = null;
     let playbackStartAt = null, playbackAdvanced = false, playbackVerified = false;
     for (const sample of samples) {
         const { time, inAdBreak, paused, seeking, playbackRate } = sample.state ?? {};
         if (inAdBreak === true) summary.adSeen = true;
-        if (adInProgress && inAdBreak === false && isHiddenSample(sample)) summary.adEndedHidden = true;
+        if (adInProgress && inAdBreak === false && ++breaksEnded > skipBreaks && isHiddenSample(sample)) summary.adEndedHidden = true;
         adInProgress = inAdBreak ?? adInProgress;
         if (!summary.adEndedHidden || sample.phase !== 'hidden') continue;
 
@@ -232,15 +235,21 @@ async function run(options) {
         }
         await sleep(1500);
         const deadline = Date.now() + options.seconds * 1000;
-        let adEndAt = null;
+        let adEndAt = null, breaksEnded = 0;
         let adInProgress = initialSample.state?.inAdBreak === true;
         while (adEndAt !== null || Date.now() < deadline) {
             const sample = await record(options.hide === 'none' ? 'visible' : 'hidden');
             const inAdBreak = sample.state?.inAdBreak;
             const expectedVisibility = options.hide === 'none' ? sample.state?.hidden === false : isHiddenSample(sample);
-            if (adEndAt === null && adInProgress && inAdBreak === false && expectedVisibility) {
-                adEndAt = sample.at;
-                log('ad break ended');
+            if (adEndAt === null && adInProgress && inAdBreak === false) {
+                if (++breaksEnded > options.skipBreaks) {
+                    if (expectedVisibility) {
+                        adEndAt = sample.at;
+                        log('ad break ended');
+                    }
+                } else {
+                    log('ad break ' + breaksEnded + ' ended, waiting for another (--skip-breaks ' + options.skipBreaks + ')');
+                }
             }
             adInProgress = inAdBreak ?? adInProgress;
             if (adEndAt !== null && Date.now() - adEndAt >= options.afterBreak * 1000) break;
@@ -267,7 +276,7 @@ async function run(options) {
         await sleep(500);
         try { fs.rmSync(profile, { recursive: true, force: true }); } catch {}
     }
-    const summary = summarize(samples);
+    const summary = summarize(samples, 6, options.skipBreaks);
     fs.writeFileSync(path.join(outDir, 'samples.json'), JSON.stringify(samples, null, 2));
     fs.writeFileSync(path.join(outDir, 'summary.json'), JSON.stringify(summary, null, 2));
     log('summary ' + JSON.stringify(summary));
