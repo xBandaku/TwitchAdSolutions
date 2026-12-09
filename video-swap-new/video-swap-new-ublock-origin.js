@@ -36,7 +36,7 @@ twitch-videoad.js text/javascript
             return;
         }
     }
-    const ourTwitchAdSolutionsVersion = 69;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 70;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'uBlock Origin';
     console.log('[AD DEBUG] TwitchAdSolutions video-swap-new v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
@@ -1572,6 +1572,18 @@ twitch-videoad.js text/javascript
             state: finalPlayerState
         };
     }
+    // A fixed saved quality is pinned across a reload. Under Auto Twitch saves {"default":"auto"}; writing the
+    // rendition Auto had picked over it left the reloaded player stuck there (ryanbr#342).
+    function isFixedQualityPreference(raw) {
+        try {
+            if (typeof raw !== 'string' || !raw) return false;
+            const parsed = JSON.parse(raw);
+            const group = parsed && typeof parsed === 'object' ? parsed.default : parsed;
+            return typeof group === 'string' && group.trim() !== '' && group.trim().toLowerCase() !== 'auto';
+        } catch {
+            return false;
+        }
+    }
     function reloadTwitchPlayer(isPausePlay, reloadKind) {
         recordTASDiagnostic({ event: isPausePlay ? 'pause-play' : 'reload-request', reason: reloadKind || 'normal' });
         const playerAndState = getPlayerAndState();
@@ -1654,7 +1666,7 @@ twitch-videoad.js text/javascript
                 localStorage.setItem(lsKeyMuted, JSON.stringify({default:player.core.state.muted}));
                 localStorage.setItem(lsKeyVolume, player.core.state.volume);
             }
-            if (player?.core?.state?.quality?.group) {
+            if (player?.core?.state?.quality?.group && isFixedQualityPreference(currentQualityLS)) {
                 localStorage.setItem(lsKeyQuality, JSON.stringify({default:player.core.state.quality.group}));
             }
         } catch {}
@@ -1762,7 +1774,7 @@ twitch-videoad.js text/javascript
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'video-swap-new', version: '1.101',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'video-swap-new', version: '1.102',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -1937,7 +1949,10 @@ twitch-videoad.js text/javascript
         create('summary', improvements, 'Recent playback improvements');
         const changes = create('ul', improvements);
         create('li', changes, 'If a readable playlist fails processing, Twitch receives the original playlist.');
+        create('li', changes, 'Player reloads keep the Auto quality setting.');
         if (script === 'vaft') {
+            create('li', changes, 'Backup streams are requested signed out, and three more backup types are tried.');
+            create('li', changes, 'Ad breaks end when Twitch marks the stream live again.');
             create('li', changes, 'FrankerFaceZ scroll-wheel volume changes survive player reloads.');
         } else {
             create('li', changes, 'The player gets the URL and codec of the selected backup rendition.');
@@ -2257,7 +2272,7 @@ twitch-videoad.js text/javascript
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('video-swap-new', '1.101');
+        initializeTASControls('video-swap-new', '1.102');
         if (document.getElementById('seventv-extension')) {
             console.log('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }

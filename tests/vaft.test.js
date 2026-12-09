@@ -1081,6 +1081,106 @@ for (const file of files) {
         h.context.doTwitchPlayerTask.recovery.cancel();
     });
 
+    test('synthetic resilience: ' + file + ' keeps Auto quality across a reload and pins a fixed one (ryanbr#342)', async () => {
+        for (const [saved, expected] of [['{"default":"auto"}', '{"default":"auto"}'], ['{"default":"720p30"}', '{"default":"1080p60"}'], [null, null]]) {
+            const h = recoveryHarness(file);
+            if (saved !== null) h.storage.set('video-quality', saved);
+            h.current.player.core = { state: { quality: { group: '1080p60' } } };
+            h.context.doTwitchPlayerTask(false, true, 'early');
+            assert.equal(h.storage.get('video-quality') ?? null, expected, 'saved ' + saved);
+            h.context.doTwitchPlayerTask.recovery.cancel();
+        }
+    });
+
+    test('synthetic resilience: ' + file + ' ends a break on the live marker and blanks the held ad block', async () => {
+        const adStart = '2026-12-09T18:00:00.000Z', liveStart = '2026-12-09T18:00:30.000Z';
+        const playlist = (sequence, liveCount, liveMarker = true) => '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:' + sequence + '\n'
+            + '#EXT-X-DATERANGE:ID="stitched-ad-1",CLASS="twitch-stitched-ad",START-DATE="' + adStart + '",DURATION=30.000\n'
+            + (liveMarker ? '#EXT-X-DATERANGE:ID="source-1",CLASS="twitch-stream-source",START-DATE="' + liveStart + '",STREAM-SOURCE="live"\n' : '')
+            + '#EXTINF:2.000,Amazon\nhttps://fixture.invalid/ad-' + sequence + '.ts\n'
+            + '#EXTINF:2.000,Amazon\nhttps://fixture.invalid/ad-' + (sequence + 1) + '.ts\n'
+            + Array.from({ length: liveCount }, (_, i) => '#EXTINF:2.000,live\nhttps://fixture.invalid/live-' + (sequence + 2 + i) + '.ts\n').join('');
+        for (const enabled of [true, false]) {
+            let now = 100000;
+            const { context } = harness(file, { Date: class extends Date { static now() { return now; } }, fetch: async () => new Response('') });
+            context.BackupSwapFirst = false;
+            context.LiveMarkerBreakEnd = enabled;
+            context.getAccessToken = async () => { throw new Error('no backup in this fixture'); };
+            const { url, stream } = registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+            await context.processM3U8(url, playlist(100, 3), null);
+            assert.equal(stream.LiveMarkerCleanPolls, 0, '3 trailing live segments are not enough');
+            await context.processM3U8(url, playlist(100, 4, false), null);
+            assert.equal(stream.LiveMarkerCleanPolls, 0, 'no live marker');
+            for (let poll = 0; poll < 4; poll++) {
+                now += 2500;
+                await context.processM3U8(url, playlist(101 + poll, 4 + poll), null);
+            }
+            assert.equal(stream.IsShowingAd, !enabled);
+            assert.equal(stream.LiveMarkerCleanPolls > 0, enabled);
+            if (enabled) assert.ok(context.AdSegmentCache.has('https://fixture.invalid/ad-104.ts'), 'held ad segment blanked after the break ends');
+            assert.equal(context.AdSegmentCache.has('https://fixture.invalid/live-110.ts'), false);
+        }
+        // Live 2026-12-09: MEDIA-SEQUENCE stays still while Twitch holds the ad block; the window grows behind it.
+        {
+            let now = 100000;
+            const { context } = harness(file, { Date: class extends Date { static now() { return now; } }, fetch: async () => new Response('') });
+            context.BackupSwapFirst = false;
+            context.getAccessToken = async () => { throw new Error('no backup in this fixture'); };
+            const { url, stream } = registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+            for (let poll = 0; poll < 3; poll++) {
+                now += 2000;
+                await context.processM3U8(url, playlist(100, 4 + poll), null);
+            }
+            assert.equal(stream.IsShowingAd, false, 'held-window polls behind the live marker end the break');
+        }
+        const { context } = harness(file, { fetch: async () => new Response('') });
+        context.getAccessToken = async () => { throw new Error('no backup in this fixture'); };
+        const { url, stream } = registerStream(context);
+        await context.processM3U8(url, playlist(100, 4), null);
+        assert.equal(stream.IsShowingAd, false, 'leftover markers do not open a new break');
+    });
+
+    test('synthetic resilience: ' + file + ' requests platform backups and signed-out backup tokens', async () => {
+        for (const signedOut of [true, false]) {
+            const { context, messages } = harness(file, { pendingFetchRequests: new Map() });
+            Object.assign(context, { BackupTokensSignedOut: signedOut, ClientID: 'client', GQLDeviceID: 'page-device',
+                AuthorizationHeader: 'OAuth fixture', ClientIntegrityHeader: 'integrity', ClientVersion: 'version', ClientSession: 'session' });
+            for (const candidate of ['site-IOS', 'channel_home_live', 'autoplay']) {
+                context.getAccessToken('fixture', candidate, 1).catch(() => {});
+            }
+            const requests = messages.map(message => message.value);
+            assert.deepEqual(requests.map(request => JSON.parse(request.options.body).variables).map(v => v.playerType + '/' + v.platform),
+                ['site/ios', 'channel_home_live/web', 'autoplay/android']);
+            const headers = requests[0].options.headers;
+            if (signedOut) {
+                assert.deepEqual(Object.keys(headers).sort(), ['Client-ID', 'Client-Version', 'X-Device-Id']);
+                assert.notEqual(headers['X-Device-Id'], 'page-device');
+                assert.equal(requests[1].options.headers['X-Device-Id'], headers['X-Device-Id'], 'one signed-out device per worker');
+            } else {
+                assert.equal(headers.Authorization, 'OAuth fixture');
+                assert.equal(headers['Client-Session-Id'], 'session');
+                assert.equal(headers['X-Device-Id'], 'page-device');
+            }
+        }
+        const { context } = harness(file);
+        const { url, stream } = registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+        const usherTypes = [];
+        context.getAccessToken = async (channel, type) => new Response(JSON.stringify({ data: { streamPlaybackAccessToken: { signature: 'fixture', value: type } } }));
+        const marked = clean.replace('#EXT-X-TARGETDURATION', '#EXT-X-DATERANGE:CLASS="twitch-stitched-ad"\n#EXT-X-TARGETDURATION');
+        await context.processM3U8(url, marked, async input => {
+            const requestUrl = new URL(String(input));
+            if (requestUrl.hostname === 'usher.ttvnw.net') {
+                const type = requestUrl.searchParams.get('token');
+                usherTypes.push(type + '=' + requestUrl.searchParams.get('player_type'));
+                return new Response('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080,FRAME-RATE=60,CODECS="avc1.4d4028"\nhttps://fixture.invalid/' + type + '.m3u8\n');
+            }
+            return new Response(requestUrl.pathname === '/site-IOS.m3u8' ? clean : marked);
+        });
+        assert.deepEqual(usherTypes.slice(0, 2), ['site=null', 'site-IOS=site']);
+        assert.equal(stream.ActiveBackupPlayerType, 'site-IOS');
+        assert.equal(stream.PinnedBackupPlayerType, 'site-IOS');
+    });
+
     test('synthetic resilience: ' + file + ' ranks backup codec compatibility ahead of resolution', () => {
         const { context } = harness(file);
         const variant = (codec, resolution, name) => '#EXT-X-STREAM-INF:' + (codec ? 'CODECS="' + codec + '",' : '') + 'RESOLUTION=' + resolution + ',FRAME-RATE=60,BANDWIDTH=3000000\nhttps://fixture.invalid/' + name + '\n';
