@@ -612,6 +612,22 @@ for (const file of files) {
         }
     });
 
+    test('synthetic resilience: ' + file + ' does not reload a frozen ad backup while every backup type carries ads (#90)', () => {
+        const h = monitorHarness(file);
+        const logs = [];
+        h.context.console.log = line => logs.push(line);
+        h.context.playerBufferState.inAdBreak = true;
+        h.context.playerBufferState.allBackupsAdLaden = true;
+        h.current.player.video.readyState = 2;
+        h.advance(60000);
+        assert.equal(h.reloads.length, 0, 'a new player would get the same ad-laden token');
+        assert.equal(logs.filter(line => line.includes('every backup type carries ads')).length, 1);
+        h.context.playerBufferState.allBackupsAdLaden = false;
+        h.advance(9000);
+        assert.ok(h.reloads.length > 0, 'a frozen clean backup still gets recovery');
+        h.context.doTwitchPlayerTask.recovery.cancel();
+    });
+
     test('synthetic resilience: ' + file + ' gives ad switches and reloads grace before frozen-playhead recovery', () => {
         for (const [field, delay] of [['lastBackupSwitchAt', 10000], ['lastReloadAt', 15000]]) {
             const h = monitorHarness(file);
@@ -1448,6 +1464,22 @@ for (const file of files) {
             context.triggerEarlyReloadIfNeeded(stream);
             assert.equal(messages.filter(message => message.key === 'ReloadPlayer').length, 1);
         }
+    });
+
+    test('synthetic resilience: ' + file + ' logs the all-ad-laden last resort once per break (#90)', async () => {
+        let now = 100000;
+        const { context } = harness(file, { Date: class extends Date { static now() { return now; } } });
+        const logs = [];
+        context.console.log = line => logs.push(line);
+        context.KeepBackupSessions = false;
+        const { url } = registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+        const { tokens, realFetch } = backupFixture(context, () => markedLive);
+        for (let poll = 0; poll < 5; poll++) {
+            await context.processM3U8(url, markedLive, realFetch);
+            now += 2000;
+        }
+        assert.ok(tokens.length > 5, 'every poll probed the backup types again');
+        assert.equal(logs.filter(line => String(line).includes('as last-resort fallback')).length, 1);
     });
 
     test('synthetic resilience: ' + file + ' probes a clean active backup before the fast-autoplay type', async () => {
