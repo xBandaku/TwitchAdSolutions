@@ -70,7 +70,7 @@ No configuration is required.
 
 In `vaft` and `video-swap-new`, click **Ad blocker settings** in the bottom-right corner of Twitch to configure playback, move or hide the button (press **Alt+Shift+A** outside a text field to reopen it), view **Recent playback improvements**, or export/import settings as JSON. Button position and visibility apply immediately; reload Twitch after saving playback changes.
 
-In `vaft`, **Advanced recovery settings** exposes recovery toggles (`alignBackupSequence`, `keepBackupSessions`, `untrackedReload`, `unhookedPageReload`) plus **Refresh the page if player recovery fails** (off by default, rate-limited to once every 5 minutes per tab; a page refresh can trigger another ad and interrupt chat).
+In `vaft`, **Advanced recovery settings** exposes recovery toggles (`alignBackupSequence`, `keepBackupSessions`, `backupTokensSignedOut`, `liveMarkerBreakEnd`, `untrackedReload`, `unhookedPageReload`) plus **Refresh the page if player recovery fails** (off by default, rate-limited to once every 5 minutes per tab; a page refresh can trigger another ad and interrupt chat).
 
 ### Diagnostics
 
@@ -109,6 +109,8 @@ localStorage.removeItem('twitchAdSolutions_hideAdOverlay');
 | `iosSoftReload` | `true`; vaft only | Keep the existing player element when reloading on Apple touch devices. |
 | `alignBackupSequence` | `true`; vaft only | Align backup segment numbering with the live stream so the player does not skip segments. |
 | `keepBackupSessions` | `true`; vaft only | Reuse an ad-laden backup session for up to 60 s instead of requesting a new preroll every poll. |
+| `backupTokensSignedOut` | `true`; vaft only | Request backup stream tokens as a signed-out viewer, so backups do not inherit your account's ad break. Your own stream stays signed in. Set to `false` to send your login with backup requests. |
+| `liveMarkerBreakEnd` | `true`; vaft only | End a break once Twitch marks the stream live again, instead of waiting 20-30 s for the old ad markers to leave the playlist. |
 | `untrackedReload` | `true`; vaft only | Reload the player (up to twice in 10 min) when an untracked live playlist carries ads. |
 | `unhookedPageReload` | `true`; vaft only | Reload the page once (at most every 10 min per tab) if a player reload fails to hook the worker. |
 
@@ -142,6 +144,6 @@ npm run test:package
 
 Fork of [ryanbr/TwitchAdSolutions](https://github.com/ryanbr/TwitchAdSolutions), originally based on [pixeltris/TwitchAdSolutions](https://github.com/pixeltris/TwitchAdSolutions).
 
-Thanks to [@ryanbr](https://github.com/ryanbr) for maintaining the upstream project and for the research and fixes selectively incorporated into this fork, and to [@Helli24](https://github.com/Helli24) ([Helli24/TwitchAdSolutions](https://github.com/Helli24/TwitchAdSolutions)) for the ported vaft alignment and recovery fixes.
+Thanks to [@ryanbr](https://github.com/ryanbr) for maintaining the upstream project and for the research and fixes selectively incorporated into this fork, and to [@Helli24](https://github.com/Helli24) ([Helli24/TwitchAdSolutions](https://github.com/Helli24/TwitchAdSolutions)) for the ported vaft alignment, recovery and live-marker fixes.
 
 [MIT](LICENSE). See [releases](https://github.com/xBandaku/TwitchAdSolutions/releases) for versioned downloads and [CHANGELOG.md](CHANGELOG.md) for release history.
