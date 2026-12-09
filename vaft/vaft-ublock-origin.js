@@ -2225,8 +2225,11 @@ twitch-videoad.js text/javascript
             const sequence = sequenceMatch ? Number(sequenceMatch[1]) : null;
             const signature = textStr.split(/\r?\n/).filter(line => line && !line.startsWith('#')).join('\n');
             const hadCleanPlaylist = streamInfo.LastCleanSignature !== null;
+            // Twitch keeps MEDIA-SEQUENCE still while it holds the finished ad block at the front of the window,
+            // so on a poll the live marker proved clean, new segments behind the block count as progress
+            // (live run 2026-12-09: the break otherwise ended 21s later through the slow path).
             const advanced = sequence !== null && streamInfo.LastCleanSequence !== null
-                ? sequence > streamInfo.LastCleanSequence
+                ? sequence > streamInfo.LastCleanSequence || (streamInfo.LiveMarkerCleanPolls > 0 && sequence === streamInfo.LastCleanSequence && signature !== streamInfo.LastCleanSignature)
                 : signature !== streamInfo.LastCleanSignature;
             if (!hadCleanPlaylist || advanced) {
                 streamInfo.CleanPlaylistCount++;

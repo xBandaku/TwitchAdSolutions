@@ -1120,6 +1120,19 @@ for (const file of files) {
             if (enabled) assert.ok(context.AdSegmentCache.has('https://fixture.invalid/ad-104.ts'), 'held ad segment blanked after the break ends');
             assert.equal(context.AdSegmentCache.has('https://fixture.invalid/live-110.ts'), false);
         }
+        // Live 2026-12-09: MEDIA-SEQUENCE stays still while Twitch holds the ad block; the window grows behind it.
+        {
+            let now = 100000;
+            const { context } = harness(file, { Date: class extends Date { static now() { return now; } }, fetch: async () => new Response('') });
+            context.BackupSwapFirst = false;
+            context.getAccessToken = async () => { throw new Error('no backup in this fixture'); };
+            const { url, stream } = registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+            for (let poll = 0; poll < 3; poll++) {
+                now += 2000;
+                await context.processM3U8(url, playlist(100, 4 + poll), null);
+            }
+            assert.equal(stream.IsShowingAd, false, 'held-window polls behind the live marker end the break');
+        }
         const { context } = harness(file, { fetch: async () => new Response('') });
         context.getAccessToken = async () => { throw new Error('no backup in this fixture'); };
         const { url, stream } = registerStream(context);
