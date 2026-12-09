@@ -165,6 +165,20 @@ const SAMPLE = `(() => {
         backup: current?.backup ?? null, recovery: current?.recovery ?? null, inAdBreak: current?.inAdBreak ?? null };
 })()`;
 
+// vaft keeps worker-side [AD DEBUG] lines (backup choice, token errors, break end) only in its page
+// buffer, because CDP's page session does not see the worker console. Returns buffer lines not yet
+// logged, skipping those the page console already printed.
+function newTASLogLines(entries, seen, consoleTexts) {
+    const lines = [];
+    for (const entry of entries || []) {
+        const key = entry.atMs + '\n' + entry.text;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (!consoleTexts.has(entry.text.slice(0, 300))) lines.push(entry.text);
+    }
+    return lines;
+}
+
 async function run(options) {
     const started = Date.now();
     const stamp = new Date(started).toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -198,6 +212,7 @@ async function run(options) {
         const { targetInfos } = await browser.send('Target.getTargets');
         const pageTarget = targetInfos.find(target => target.type === 'page').targetId;
         const { sessionId } = await browser.send('Target.attachToTarget', { targetId: pageTarget, flatten: true });
+        const consoleTexts = new Set(), seenTASLogs = new Set();
         const evaluate = async expression => (await browser.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId)).result.value;
         await browser.send('Page.enable', {}, sessionId);
         await browser.send('Runtime.enable', {}, sessionId);
@@ -205,7 +220,10 @@ async function run(options) {
             if (message.sessionId !== sessionId) return;
             if (message.method === 'Runtime.consoleAPICalled') {
                 const text = (message.params.args || []).map(arg => arg.value ?? arg.description ?? '').join(' ');
-                if (text.includes('[AD DEBUG]') && !text.includes('nested frame')) log('console ' + text.slice(0, 300));
+                if (text.includes('[AD DEBUG]') && !text.includes('nested frame')) {
+                    consoleTexts.add(text.slice(0, 300));
+                    log('console ' + text.slice(0, 300));
+                }
             } else if (message.method === 'Runtime.exceptionThrown') {
                 log('exception ' + String(message.params.exceptionDetails?.exception?.description || '').slice(0, 200));
             }
@@ -216,6 +234,8 @@ async function run(options) {
         await browser.send('Page.addScriptToEvaluateOnNewDocument', { source }, sessionId);
         log('browser ' + version.Browser + ', script ' + options.script + ', hide ' + options.hide + ', auto PiP ' + (options.autoPip ? 'on' : 'off'));
         const record = async phase => {
+            const entries = await evaluate('window.__tasDiagnostics?.logs ?? []').catch(() => []);
+            for (const text of newTASLogLines(entries, seenTASLogs, consoleTexts)) log('worker ' + text.slice(0, 300));
             const state = await evaluate(SAMPLE).catch(error => ({ error: String(error.message || error).slice(0, 120) }));
             const sample = { at: Date.now(), phase, state: state.error ? null : state };
             samples.push(sample);
@@ -302,4 +322,4 @@ if (require.main === module) {
     }
 }
 
-module.exports = { parseArgs, summarize };
+module.exports = { parseArgs, summarize, newTASLogLines };

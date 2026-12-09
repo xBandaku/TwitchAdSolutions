@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseArgs, summarize } = require('./background');
+const { parseArgs, summarize, newTASLogLines } = require('./background');
 
 const sample = (at, phase, time, inAdBreak, hidden = phase === 'hidden') => ({
     at: at * 1000, phase, state: { time, inAdBreak, hidden, paused: false }
@@ -104,4 +104,13 @@ test('synthetic resilience: background harness can wait past the first breaks', 
     const summary = summarize(samples, 6, 1);
     assert.equal(summary.adEndedHidden, true);
     assert.equal(summary.exitCode, 0);
+});
+
+test('synthetic resilience: background harness logs worker lines from the vaft buffer once', () => {
+    const seen = new Set(), consoleTexts = new Set(['[AD DEBUG] page line']);
+    const entries = [{ atMs: 1, text: '[AD DEBUG] page line' }, { atMs: 2, text: '[AD DEBUG] Blocking ads (site-IOS)' }];
+    assert.deepEqual(newTASLogLines(entries, seen, consoleTexts), ['[AD DEBUG] Blocking ads (site-IOS)']);
+    entries.push({ atMs: 3, text: '[AD DEBUG] Blocking ads (site-IOS)' });
+    assert.deepEqual(newTASLogLines(entries.slice(1), seen, consoleTexts), ['[AD DEBUG] Blocking ads (site-IOS)']);
+    assert.deepEqual(newTASLogLines(entries, seen, consoleTexts), []);
 });
