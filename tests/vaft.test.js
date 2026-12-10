@@ -151,14 +151,22 @@ for (const file of files) {
     });
 
     test('synthetic resilience: ' + file + ' recovers a player from its own reload that never started (#90)', () => {
-        for (const ours of [true, false]) {
+        // The #90 snapshot: early reload ~50 s earlier, so the 10 s weJustPaused window has passed.
+        const cases = [
+            { reloadAgo: 50000, readyState: 0, currentTime: 0, reloads: 1, why: 'stuck player from our reload is recovered' },
+            { reloadAgo: null, readyState: 0, currentTime: 0, reloads: 0, why: 'a paused player we did not reload stays paused' },
+            { reloadAgo: 130000, readyState: 0, currentTime: 0, reloads: 0, why: 'a reload older than the window is not ours to undo' },
+            { reloadAgo: 50000, readyState: 4, currentTime: 12, reloads: 0, why: 'a player that loaded data and was paused stays paused' }
+        ];
+        for (const c of cases) {
             const h = recoveryHarness(file);
-            Object.assign(h.current.player.video, { paused: true, currentTime: 0, readyState: 0 });
-            // The #90 snapshot: early reload ~50 s earlier, so the 10 s weJustPaused window has passed.
-            h.context.playerBufferState.lastReloadAt = ours ? 100000 - 50000 : 0;
-            h.context.playerBufferState.weJustPaused = ours ? 100000 - 50000 : 0;
+            h.advance(200000);
+            const now = h.context.Date.now();
+            Object.assign(h.current.player.video, { paused: true, currentTime: c.currentTime, readyState: c.readyState });
+            h.context.playerBufferState.lastReloadAt = c.reloadAgo === null ? 0 : now - c.reloadAgo;
+            h.context.playerBufferState.weJustPaused = h.context.playerBufferState.lastReloadAt;
             h.context.doTwitchPlayerTask(false, true, 'early');
-            assert.equal(h.reloads.length, ours ? 1 : 0, ours ? 'stuck player from our reload is recovered' : 'a paused player we did not reload stays paused');
+            assert.equal(h.reloads.length, c.reloads, c.why);
             h.context.doTwitchPlayerTask.recovery?.cancel();
         }
     });
@@ -1659,6 +1667,15 @@ for (const file of files) {
         const registered = registerStream(signedIn, { IsShowingAd: true, HasConfirmedAdAttrs: true });
         await signedIn.processM3U8(registered.url, markedLive, backupFixture(signedIn, () => segmentless).realFetch);
         assert.equal(registered.stream.SignedInBackupFallback, false, 'nothing to fall back to when already signed in');
+        // HTTP errors and timeouts are transient: they must not give up signed-out tokens for the stream.
+        const { context: flaky } = harness(file);
+        flaky.BackupTokensSignedOut = true;
+        const flakyStream = registerStream(flaky, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+        const flakyFixture = backupFixture(flaky, () => clean).realFetch;
+        await flaky.processM3U8(flakyStream.url, markedLive, async input => new URL(String(input)).hostname === 'usher.ttvnw.net'
+            ? flakyFixture(input) : new Response('', { status: 404 }));
+        assert.equal(flakyStream.stream.ActiveBackupPlayerType, null);
+        assert.equal(flakyStream.stream.SignedInBackupFallback, false, 'HTTP 404 media playlists keep signed-out tokens');
     });
 
     test('synthetic resilience: ' + file + ' logs a failed backup search only on polls that searched (#90)', async () => {

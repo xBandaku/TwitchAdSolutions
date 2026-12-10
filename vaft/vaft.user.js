@@ -874,7 +874,9 @@
             return realFetch(input, options);
         };
     }
-    async function fetchPlaylist(url, realFetch, timeout = BackupRequestTimeout, media = false) {
+    // outcome, when given, receives the request outcome ('ok', 'invalid-response', 'timeout' ...) so callers can tell
+    // a playlist without segments from a transient failure.
+    async function fetchPlaylist(url, realFetch, timeout = BackupRequestTimeout, media = false, outcome = null) {
         if (!url || timeout <= 0) return null;
         const startedAt = Date.now();
         const stage = media ? 'media' : 'master';
@@ -893,6 +895,7 @@
             const text = await response.text();
             if (!text.trimStart().startsWith('#EXTM3U') || (media && !text.includes('#EXTINF:'))) {
                 reportTASRequest(stage, 'invalid-response', status, startedAt);
+                if (outcome) outcome.result = 'invalid-response';
                 return null;
             }
             const resolved = resolvePlaylistUrls(text, response.url || url);
@@ -1994,11 +1997,12 @@
                 }
             }
             let activeResortM3u8 = null;
-            // Counted per search: backup types whose master was usable but whose media playlist was not, and
-            // whether the search ran at all (BackupRetryAt can skip it between polls).
-            let unusableBackupMedia = 0;
+            // Tracked per search: backup types whose media playlist came back HTTP 200 without segments (timeouts and
+            // HTTP errors don't count), and whether the search ran at all (BackupRetryAt can skip it between polls).
+            const segmentlessBackupTypes = new Set();
             let usableBackupMedia = false;
             let backupSearchRan = false;
+            const signedOutSearch = BackupTokensSignedOut === true && !streamInfo.SignedInBackupFallback;
             for (let playerTypeIndex = startIndex; !backupM3u8 && playerTypeIndex < playerTypesToTry.length && Date.now() < backupSearchDeadline && Date.now() >= streamInfo.BackupRetryAt; playerTypeIndex++) {
                 const playerType = playerTypesToTry[playerTypeIndex];
                 const realPlayerType = playerType.replace('-CACHED', '');
@@ -2084,9 +2088,10 @@
                             const streamM3u8Url = getStreamUrlForResolution(encodingsM3u8, currentResolution, streamInfo);
                             const backupLines = encodingsM3u8.split(/\r?\n/);
                             const backupQuality = parseAttributes(backupLines[backupLines.indexOf(streamM3u8Url) - 1]).RESOLUTION || 'unknown';
-                            const streamM3u8Response = await fetchPlaylist(streamM3u8Url, realFetch, Math.min(BackupRequestTimeout, backupSearchDeadline - Date.now()), true);
+                            const mediaOutcome = {};
+                            const streamM3u8Response = await fetchPlaylist(streamM3u8Url, realFetch, Math.min(BackupRequestTimeout, backupSearchDeadline - Date.now()), true, mediaOutcome);
                             if (streamM3u8Response) usableBackupMedia = true;
-                            else unusableBackupMedia++;
+                            else if (mediaOutcome.result === 'invalid-response') segmentlessBackupTypes.add(realPlayerType);
                             if (streamM3u8Response) {
                                 const m3u8Text = streamM3u8Response;
                                 if (m3u8Text) {
@@ -2200,17 +2205,18 @@
             // would overwrite the cleared state and feed stale playlist data to the player,
             // causing buffer reconciliation failures and a forced reload. Check IsShowingAd
             // here to discard stale results.
-            if (Date.now() >= streamInfo.BackupRetryAt) {
+            // A signed-out search that finished after another poll switched to signed-in tokens must not delay that retry.
+            if (Date.now() >= streamInfo.BackupRetryAt && !(signedOutSearch && streamInfo.SignedInBackupFallback)) {
                 streamInfo.BackupRetryAt = backupM3u8 ? 0 : Date.now() + BackupRetryDelay;
             }
             // Signed-out backup tokens can return masters whose media playlists hold no segments for every
             // type (#90 field log, 68.5.54 on Firefox). Retry signed in for the rest of this stream; that was
             // the behaviour before signed-out tokens.
-            if (!backupM3u8 && !usableBackupMedia && unusableBackupMedia >= 3 && BackupTokensSignedOut === true && !streamInfo.SignedInBackupFallback) {
+            if (!backupM3u8 && !usableBackupMedia && segmentlessBackupTypes.size >= 3 && signedOutSearch && !streamInfo.SignedInBackupFallback) {
                 streamInfo.SignedInBackupFallback = true;
                 streamInfo.BackupEncodingsM3U8Cache = [];
                 streamInfo.BackupRetryAt = 0;
-                tasLog('[AD DEBUG] Signed-out backups returned no usable media playlist (' + unusableBackupMedia + ' types) — retrying backups signed in for this stream');
+                tasLog('[AD DEBUG] Signed-out backups returned no usable media playlist (' + [...segmentlessBackupTypes].join(', ') + ' returned no segments) — retrying backups signed in for this stream');
             }
             if (backupM3u8 && streamInfo.IsShowingAd) {
                 if (AlignBackupSequence) {
