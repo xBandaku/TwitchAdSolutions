@@ -150,6 +150,27 @@ for (const file of files) {
         assert.equal(h.context.playerBufferState.wedgeActions, 1);
     });
 
+    test('synthetic resilience: ' + file + ' recovers a player from its own reload that never started (#90)', () => {
+        // The #90 snapshot: early reload ~50 s earlier, so the 10 s weJustPaused window has passed.
+        const cases = [
+            { reloadAgo: 50000, readyState: 0, currentTime: 0, reloads: 1, why: 'stuck player from our reload is recovered' },
+            { reloadAgo: null, readyState: 0, currentTime: 0, reloads: 0, why: 'a paused player we did not reload stays paused' },
+            { reloadAgo: 130000, readyState: 0, currentTime: 0, reloads: 0, why: 'a reload older than the window is not ours to undo' },
+            { reloadAgo: 50000, readyState: 4, currentTime: 12, reloads: 0, why: 'a player that loaded data and was paused stays paused' }
+        ];
+        for (const c of cases) {
+            const h = recoveryHarness(file);
+            h.advance(200000);
+            const now = h.context.Date.now();
+            Object.assign(h.current.player.video, { paused: true, currentTime: c.currentTime, readyState: c.readyState });
+            h.context.playerBufferState.lastReloadAt = c.reloadAgo === null ? 0 : now - c.reloadAgo;
+            h.context.playerBufferState.weJustPaused = h.context.playerBufferState.lastReloadAt;
+            h.context.doTwitchPlayerTask(false, true, 'early');
+            assert.equal(h.reloads.length, c.reloads, c.why);
+            h.context.doTwitchPlayerTask.recovery?.cancel();
+        }
+    });
+
     test('synthetic resilience: ' + file + ' pause ownership clears a Twitch pause while its logical player is playing', () => {
         const h = monitorHarness(file);
         h.current.player.isPaused = () => false;
@@ -1614,6 +1635,66 @@ for (const file of files) {
         await context.processM3U8(url, markedLive, realFetch);
         assert.equal(tokens[0], 'popout');
         assert.equal(stream.ActiveBackupPlayerType, 'popout');
+    });
+
+    // #90 field log (68.5.54, Firefox): every backup type answered a master, then a media playlist without segments.
+    const segmentless = '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:100\n';
+
+    test('synthetic resilience: ' + file + ' retries backups signed in when signed-out media playlists are empty (#90)', async () => {
+        const { context } = harness(file);
+        context.BackupTokensSignedOut = true;
+        const { url, stream } = registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+        let media = segmentless;
+        const { realFetch } = backupFixture(context, () => media);
+        const signedOutArgs = [];
+        const fixtureToken = context.getAccessToken;
+        context.getAccessToken = (channel, type, timeout, signedOut) => {
+            signedOutArgs.push(signedOut);
+            return fixtureToken(channel, type, timeout);
+        };
+        await context.processM3U8(url, markedLive, realFetch);
+        assert.equal(stream.ActiveBackupPlayerType, null);
+        assert.equal(stream.SignedInBackupFallback, true, 'switched to signed-in backup tokens');
+        assert.ok(signedOutArgs.length >= 3 && signedOutArgs.every(value => value === true));
+        assert.equal(stream.BackupRetryAt, 0, 'the signed-in retry runs on the next poll');
+        signedOutArgs.length = 0;
+        media = clean;
+        await context.processM3U8(url, markedLive, realFetch);
+        assert.ok(signedOutArgs.length > 0 && signedOutArgs.every(value => value === false));
+        assert.ok(stream.ActiveBackupPlayerType, 'a signed-in backup was committed');
+        const { context: signedIn } = harness(file);
+        signedIn.BackupTokensSignedOut = false;
+        const registered = registerStream(signedIn, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+        await signedIn.processM3U8(registered.url, markedLive, backupFixture(signedIn, () => segmentless).realFetch);
+        assert.equal(registered.stream.SignedInBackupFallback, false, 'nothing to fall back to when already signed in');
+        // HTTP errors and timeouts are transient: they must not give up signed-out tokens for the stream.
+        const { context: flaky } = harness(file);
+        flaky.BackupTokensSignedOut = true;
+        const flakyStream = registerStream(flaky, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+        const flakyFixture = backupFixture(flaky, () => clean).realFetch;
+        await flaky.processM3U8(flakyStream.url, markedLive, async input => new URL(String(input)).hostname === 'usher.ttvnw.net'
+            ? flakyFixture(input) : new Response('', { status: 404 }));
+        assert.equal(flakyStream.stream.ActiveBackupPlayerType, null);
+        assert.equal(flakyStream.stream.SignedInBackupFallback, false, 'HTTP 404 media playlists keep signed-out tokens');
+    });
+
+    test('synthetic resilience: ' + file + ' logs a failed backup search only on polls that searched (#90)', async () => {
+        let now = 100000;
+        const { context } = harness(file, { Date: class extends Date { static now() { return now; } } });
+        const logs = [];
+        context.console.log = line => logs.push(String(line));
+        context.BackupTokensSignedOut = false;
+        const { url } = registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+        const { realFetch } = backupFixture(context, () => segmentless);
+        const failures = () => logs.filter(line => line.includes('No ad-free backup stream found')).length;
+        for (let poll = 0; poll < 5; poll++) {
+            await context.processM3U8(url, markedLive, realFetch);
+            now += 50;
+        }
+        assert.equal(failures(), 1, 'polls inside the retry delay do not log again');
+        now += context.BackupRetryDelay;
+        await context.processM3U8(url, markedLive, realFetch);
+        assert.equal(failures(), 2);
     });
 
     test('synthetic resilience: ' + file + ' reloads the player when an unregistered live playlist carries ads', async () => {
