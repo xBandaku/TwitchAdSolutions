@@ -123,7 +123,7 @@ localStorage.removeItem('twitchAdSolutions_hideAdOverlay');        // back to de
 | `recoverFromSilentMute` | `true` | Unmute after a reload if you had unmuted earlier in the session. |
 | `alignBackupSequence` | `true` | Number backup segments to match the live stream so the player does not skip them. |
 | `keepBackupSessions` | `true` | Reuse a backup session that still has ads for up to 60 s instead of requesting a new preroll on every poll. |
-| `backupTokensSignedOut` | `true` | Request backup tokens as a signed-out viewer so backups do not inherit your account's ad break. Your own stream stays signed in. |
+| `backupTokensSignedOut` | `true` | Request backup tokens as a signed-out viewer so backups do not inherit your account's ad break. Your own stream stays signed in. If signed-out backups return no usable playlist, vaft switches to signed-in backups for that stream. |
 | `liveMarkerBreakEnd` | `true` | End a break as soon as Twitch marks the stream live again, instead of waiting 20-30 s for old ad markers to leave the playlist. |
 | `untrackedReload` | `true` | Reload the player, up to twice in 10 minutes, when an untracked live playlist carries ads. |
 | `unhookedPageReload` | `true` | Refresh the page, at most once every 10 minutes per tab, if a player reload fails to attach vaft. |

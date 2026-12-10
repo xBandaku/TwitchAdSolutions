@@ -150,6 +150,19 @@ for (const file of files) {
         assert.equal(h.context.playerBufferState.wedgeActions, 1);
     });
 
+    test('synthetic resilience: ' + file + ' recovers a player from its own reload that never started (#90)', () => {
+        for (const ours of [true, false]) {
+            const h = recoveryHarness(file);
+            Object.assign(h.current.player.video, { paused: true, currentTime: 0, readyState: 0 });
+            // The #90 snapshot: early reload ~50 s earlier, so the 10 s weJustPaused window has passed.
+            h.context.playerBufferState.lastReloadAt = ours ? 100000 - 50000 : 0;
+            h.context.playerBufferState.weJustPaused = ours ? 100000 - 50000 : 0;
+            h.context.doTwitchPlayerTask(false, true, 'early');
+            assert.equal(h.reloads.length, ours ? 1 : 0, ours ? 'stuck player from our reload is recovered' : 'a paused player we did not reload stays paused');
+            h.context.doTwitchPlayerTask.recovery?.cancel();
+        }
+    });
+
     test('synthetic resilience: ' + file + ' pause ownership clears a Twitch pause while its logical player is playing', () => {
         const h = monitorHarness(file);
         h.current.player.isPaused = () => false;
@@ -1614,6 +1627,57 @@ for (const file of files) {
         await context.processM3U8(url, markedLive, realFetch);
         assert.equal(tokens[0], 'popout');
         assert.equal(stream.ActiveBackupPlayerType, 'popout');
+    });
+
+    // #90 field log (68.5.54, Firefox): every backup type answered a master, then a media playlist without segments.
+    const segmentless = '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:100\n';
+
+    test('synthetic resilience: ' + file + ' retries backups signed in when signed-out media playlists are empty (#90)', async () => {
+        const { context } = harness(file);
+        context.BackupTokensSignedOut = true;
+        const { url, stream } = registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+        let media = segmentless;
+        const { realFetch } = backupFixture(context, () => media);
+        const signedOutArgs = [];
+        const fixtureToken = context.getAccessToken;
+        context.getAccessToken = (channel, type, timeout, signedOut) => {
+            signedOutArgs.push(signedOut);
+            return fixtureToken(channel, type, timeout);
+        };
+        await context.processM3U8(url, markedLive, realFetch);
+        assert.equal(stream.ActiveBackupPlayerType, null);
+        assert.equal(stream.SignedInBackupFallback, true, 'switched to signed-in backup tokens');
+        assert.ok(signedOutArgs.length >= 3 && signedOutArgs.every(value => value === true));
+        assert.equal(stream.BackupRetryAt, 0, 'the signed-in retry runs on the next poll');
+        signedOutArgs.length = 0;
+        media = clean;
+        await context.processM3U8(url, markedLive, realFetch);
+        assert.ok(signedOutArgs.length > 0 && signedOutArgs.every(value => value === false));
+        assert.ok(stream.ActiveBackupPlayerType, 'a signed-in backup was committed');
+        const { context: signedIn } = harness(file);
+        signedIn.BackupTokensSignedOut = false;
+        const registered = registerStream(signedIn, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+        await signedIn.processM3U8(registered.url, markedLive, backupFixture(signedIn, () => segmentless).realFetch);
+        assert.equal(registered.stream.SignedInBackupFallback, false, 'nothing to fall back to when already signed in');
+    });
+
+    test('synthetic resilience: ' + file + ' logs a failed backup search only on polls that searched (#90)', async () => {
+        let now = 100000;
+        const { context } = harness(file, { Date: class extends Date { static now() { return now; } } });
+        const logs = [];
+        context.console.log = line => logs.push(String(line));
+        context.BackupTokensSignedOut = false;
+        const { url } = registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+        const { realFetch } = backupFixture(context, () => segmentless);
+        const failures = () => logs.filter(line => line.includes('No ad-free backup stream found')).length;
+        for (let poll = 0; poll < 5; poll++) {
+            await context.processM3U8(url, markedLive, realFetch);
+            now += 50;
+        }
+        assert.equal(failures(), 1, 'polls inside the retry delay do not log again');
+        now += context.BackupRetryDelay;
+        await context.processM3U8(url, markedLive, realFetch);
+        assert.equal(failures(), 2);
     });
 
     test('synthetic resilience: ' + file + ' reloads the player when an unregistered live playlist carries ads', async () => {
