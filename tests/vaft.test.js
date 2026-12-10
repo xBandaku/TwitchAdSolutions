@@ -1604,6 +1604,38 @@ for (const file of files) {
         assert.ok(!logs.some(line => line.includes('No ad segments stripped')));
     });
 
+    // NumStrippedAdSegments drops to 0 once a committed backup is stripped clean, so these breaks take the
+    // no-strip branch. Its reload on a committed backup is what flushes the mixed backup and native media.
+    for (const [name, reloadAfterAd, rescue] of [
+        ['the same type turns clean', true, false],
+        ['ReloadPlayerAfterAd is off', false, false],
+        ['cycle rescue switched to a different clean type', true, true]
+    ]) {
+        test('synthetic resilience: ' + file + ' hard-reloads after a stripped break that ends on a clean backup when ' + name, async () => {
+            let now = 100000;
+            const { context, messages } = harness(file, { Date: class extends Date { static now() { return now; } } });
+            context.ReloadPlayerAfterAd = reloadAfterAd;
+            const { url, stream } = registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+            const adBackup = markedLive.replace('#EXTINF:2.000,live\nhttps://fixture.invalid/live.ts', '#EXTINF:2.000,\nhttps://fixture.invalid/ad-1.ts\n#EXTINF:2.000,\nhttps://fixture.invalid/ad-2.ts');
+            let adLadenType = null;
+            const { realFetch } = backupFixture(context, type => adLadenType === null || type === adLadenType ? adBackup : clean);
+            await context.processM3U8(url, markedLive, realFetch);
+            assert.equal(stream.NumStrippedAdSegments, 2);
+            adLadenType = rescue ? stream.LastCommittedBackupPlayerType : '';
+            now += 2000;
+            await context.processM3U8(url, markedLive, realFetch);
+            assert.equal(stream.NumStrippedAdSegments, 0);
+            assert.equal(stream.CycleRescuedThisBreak, rescue);
+            for (let sequence = 101; sequence <= 103; sequence++) {
+                now += 2000;
+                await context.processM3U8(url, clean.replace('SEQUENCE:100', 'SEQUENCE:' + sequence), realFetch);
+            }
+            assert.equal(stream.IsShowingAd, false);
+            const actions = messages.filter(message => ['ReloadPlayer', 'PauseResumePlayer'].includes(message.key));
+            assert.deepEqual(actions.map(message => message.key + ':' + message.kind), ['ReloadPlayer:early']);
+        });
+    }
+
     test('synthetic resilience: ' + file + ' probes a clean active backup before the fast-autoplay type', async () => {
         const { context } = harness(file);
         const { url, stream } = registerStream(context, {

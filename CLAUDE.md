@@ -242,7 +242,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 ## Current state (2026-12-10)
 
 **v68.5.55** (PR 96)
-- vaft's end-of-break log counts segments stripped over the whole break (`StrippedAdSegmentsThisBreak`). Reload decisions still use `NumStrippedAdSegments`, which drops to 0 on any poll that strips nothing, so the cycle-rescue reload skip is nearly unreachable (not changed).
+- vaft's end-of-break log counts segments stripped over the whole break (`StrippedAdSegmentsThisBreak`). Reload decisions still use `NumStrippedAdSegments`, which drops to 0 on any poll that strips nothing. A stripped break that ends on a clean backup still hard-reloads through the no-strip branch (committed backup), so `ReloadPlayerAfterAd` and the cycle-rescue skip have no effect there. Kept on purpose and pinned by a test (2026-12-10).
 - Page-load black screen: visible-tab live runs on 2026-12-10 showed it comes from every backup type carrying ads. The "black after a clean backup" report was a hidden tab. Documented in `issues.md`, no code change.
 
 **v68.5.54 (2026-12-09, PR 92)**

@@ -1,5 +1,10 @@
 ## Unreleased
 
+- New VAFT test: a break that strips ad segments and then ends on a clean backup still gets its hard reload at the end of the break. The counter the reload decision reads, `NumStrippedAdSegments`, drops to 0 once the clean backup takes over, so these breaks go through the no-strip branch, which hard-reloads because a backup was committed. The test covers a backup type that turns clean, the same break with `ReloadPlayerAfterAd` off, and a cycle rescue onto a different clean type. The last two show that the setting and the `Cycle rescue handled the break cleanly` skip have no effect on these breaks. That reload flushes mixed backup and native media, so the behaviour stays as it is.
+- Evidence classification: synthetic edge case. Repository-only change; no live or captured break was checked.
+- Validation: the 6 new tests (3 cases in both VAFT formats) pass on master. With the reload decision switched to the per-break count, the `ReloadPlayerAfterAd` off and cycle-rescue cases fail with `PauseResumePlayer`. The Node suite and lint pass.
+- Versions: unchanged.
+
 ## v68.5.55 (2026-12-10)
 
 - VAFT's end-of-break line `Finished blocking ads — stripped N ad segments` now counts the whole break. The counter it read drops to 0 on any poll that strips nothing, so once a clean backup took over for the rest of a break the line said `stripped 0`, even after dozens of all-stripped polls. The same per-break count now decides whether a break counts toward the "0 segments stripped, possible false positive" warning. Reload decisions at the end of a break are unchanged. A break that stripped segments and then ended on a clean backup now logs `The <type> backup covered the end of the break` instead of `No ad segments stripped`.
