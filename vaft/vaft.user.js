@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (vaft)
 // @namespace    https://github.com/ryanbr/TwitchAdSolutions
-// @version      68.5.54
+// @version      68.5.55
 // @description  Multiple solutions for blocking Twitch ads (vaft)
 // @updateURL    https://github.com/xBandaku/TwitchAdSolutions/raw/master/vaft/vaft.user.js
 // @downloadURL  https://github.com/xBandaku/TwitchAdSolutions/raw/master/vaft/vaft.user.js
@@ -48,7 +48,7 @@
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 139;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 140;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'userscript';
     tasLog('[AD DEBUG] TwitchAdSolutions vaft v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
@@ -220,6 +220,7 @@
             // Strip state
             IsStrippingAdSegments: false,
             NumStrippedAdSegments: 0,
+            StrippedAdSegmentsThisBreak: 0,// NumStrippedAdSegments drops to 0 on any poll that strips nothing, e.g. once a clean backup is committed; this one counts the whole break for the end-of-break log
             RecoverySegments: [],
             RecoveryM3U8: null,
             RecoveryStartSeq: undefined,// Original media sequence of the first cached live segment
@@ -1328,6 +1329,7 @@
             if (key && (!isLiveSegment || stripAllSegments || AllSegmentsAreAdSegments || inCueOut)) {
                 if (!AdSegmentCache.has(key)) {
                     streamInfo.NumStrippedAdSegments++;
+                    streamInfo.StrippedAdSegmentsThisBreak++;
                 }
                 AdSegmentCache.set(key, Date.now());
                 hasStrippedAdSegments = true;
@@ -1336,6 +1338,7 @@
                 AdSegmentCache.set(key, Date.now());
                 hasStrippedAdSegments = true;
                 streamInfo.NumStrippedAdSegments++;
+                streamInfo.StrippedAdSegmentsThisBreak++;
             } else if (key && isLiveSegment) {
                 liveSegments.push({ ...segment, extinf: line, number: segmentNumber, index: i });
             } else if (line.startsWith('#EXT-X-PART:')) {
@@ -1744,6 +1747,7 @@
             if (!streamInfo.IsShowingAd) {
                 streamInfo.IsShowingAd = true;
                 streamInfo.AdBreakStartedAt = Date.now();
+                streamInfo.StrippedAdSegmentsThisBreak = 0;
                 const podLengthMatch = textStr.match(/X-TV-TWITCH-AD-POD-LENGTH="(\d+)"/);
                 const podLength = podLengthMatch ? parseInt(podLengthMatch[1], 10) : 1;
                 // Reset early-reload state for new ad break; allow up to one early reload per ad in pod
@@ -2328,18 +2332,19 @@
                     tasLog('[AD DEBUG] Backup stream has no live segments — forcing immediate reload');
                 }
                 const adBreakDurationSec = streamInfo.AdBreakStartedAt ? ((Date.now() - streamInfo.AdBreakStartedAt) / 1000).toFixed(1) : '?';
-                tasLog('[AD DEBUG] Finished blocking ads — stripped ' + streamInfo.NumStrippedAdSegments + ' ad segments, duration: ' + adBreakDurationSec + 's');
+                tasLog('[AD DEBUG] Finished blocking ads — stripped ' + streamInfo.StrippedAdSegmentsThisBreak + ' ad segments, duration: ' + adBreakDurationSec + 's');
                 if (streamInfo.TotalAllStrippedPolls > 0) {
                     const reloadInfo = streamInfo.EarlyReloadAtPoll ? ', early reload at poll ' + streamInfo.EarlyReloadAtPoll : '';
                     const wallClockFreeze = streamInfo.FreezeStartedAt ? ((Date.now() - streamInfo.FreezeStartedAt) / 1000).toFixed(1) + 's wall-clock' : 'unknown';
                     tasLog('[AD DEBUG] Ad break stats: ' + streamInfo.TotalAllStrippedPolls + ' all-stripped polls, freeze duration: ' + wallClockFreeze + reloadInfo);
                 }
                 const hadStrippedSegments = streamInfo.NumStrippedAdSegments > 0;
+                const strippedThisBreak = streamInfo.StrippedAdSegmentsThisBreak;
                 const totalAllStrippedPolls = streamInfo.TotalAllStrippedPolls;
                 // Only count toward false-positive guard if the m3u8 lacked high-confidence ad markers.
                 // Confirmed ads (with X-TV-TWITCH-AD-AD-SESSION-ID etc.) that produce 0 strips are real ads
                 // we successfully avoided via clean backup — not false positives.
-                if (!hadStrippedSegments && !streamInfo.HasConfirmedAdAttrs) {
+                if (strippedThisBreak === 0 && !streamInfo.HasConfirmedAdAttrs) {
                     streamInfo.ConsecutiveZeroStripBreaks++;
                     if (streamInfo.ConsecutiveZeroStripBreaks >= 3) {
                         tasLog('[AD DEBUG] Warning: ' + streamInfo.ConsecutiveZeroStripBreaks + ' consecutive unconfirmed ad breaks with 0 segments stripped — possible false positive from ad signifiers');
@@ -2355,6 +2360,7 @@
                 streamInfo.IsShowingAd = false;
                 streamInfo.IsStrippingAdSegments = false;
                 streamInfo.NumStrippedAdSegments = 0;
+                streamInfo.StrippedAdSegmentsThisBreak = 0;
                 streamInfo.ActiveBackupPlayerType = null;
                 streamInfo.RequestedAds?.clear?.();
                 streamInfo.SpoofedAdIds?.clear?.();// New break = fresh ad-spoof dedup set
@@ -2385,7 +2391,9 @@
                 // A no-strip break needs a reset only if backup playback changed the media source.
                 if (!hadStrippedSegments) {
                     tasLog(streamInfo.LastCommittedBackupPlayerType
-                        ? '[AD DEBUG] No ad segments stripped — the ' + streamInfo.LastCommittedBackupPlayerType + ' backup covered the break'
+                        ? (strippedThisBreak > 0
+                            ? '[AD DEBUG] The ' + streamInfo.LastCommittedBackupPlayerType + ' backup covered the end of the break'
+                            : '[AD DEBUG] No ad segments stripped — the ' + streamInfo.LastCommittedBackupPlayerType + ' backup covered the break')
                         : '[AD DEBUG] CSAI-only ad break (stripped 0) — clearing backup without player action');
                     streamInfo.IsUsingModifiedM3U8 = false;
                     // Exception: if ANY backup was committed during this break (escape hatch
@@ -4070,7 +4078,7 @@
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.54',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.55',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -4639,7 +4647,7 @@
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('vaft', '68.5.54');
+        initializeTASControls('vaft', '68.5.55');
         if (document.getElementById('seventv-extension')) {
             tasLog('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }
