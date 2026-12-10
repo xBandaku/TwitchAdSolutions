@@ -5,7 +5,7 @@ Twitch ad-blocking scripts that run in the twitch.tv page, loaded either by a us
 ## Stack
 
 - Plain browser JavaScript (ES2022), no build step, no bundler. Each script file is shipped exactly as committed; install/update URLs point at `raw/master`.
-- Dev tooling only: Node 22/24, npm, ESLint 10 (+ `eslint-suppressions.json` baseline), Playwright 1.64 (Chromium/Firefox/WebKit), acorn (AST checks), Python 3 (Discord notify script + `test:package`).
+- Dev tooling only: Node 22/24, npm, ESLint 10 (+ `eslint-suppressions.json` baseline), Playwright 1.65 (Chromium/Firefox/WebKit), acorn (AST checks), Python 3 (Discord notify script + `test:package`).
 
 ## Layout
 
@@ -40,7 +40,8 @@ npx playwright install           # once, then:
 npm run test:browser [-- --project=chromium]
 npm run test:package             # writes release-artifact/ + SHA256SUMS (needs real python on PATH)
 npm run capture:playlist -- <channel> <out.json> [playerType] [v1|v2]
-npm run live:background -- <channel> [--hide tab|minimize|none] [--no-auto-pip]   # live hidden-tab ad-break run, see README
+npm run live:background -- <channel> [--hide tab|minimize|none] [--no-auto-pip] [--skip-breaks n]   # live hidden-tab ad-break run, see README
+# good live ad-test channel: streamerhouse (runs ads regularly)
 npm run test:regression -- <before-ref> <test-name-pattern> <expected-error>
 npm run benchmark
 ```
@@ -52,16 +53,16 @@ Functions serialized with `.toString()` into the worker blob cannot reference ou
 - Declare state in `declareOptions()` (also serialized) or the inline blob template literal.
 - Pass window values in after `declareOptions(self)`, e.g. `ReloadPlayerAfterAd = ${ReloadPlayerAfterAd};`.
 - Hoisting a regex or referencing an outer variable from these functions throws `ReferenceError` only at runtime in the worker (v68.5.42 fixed one in video-swap-new's `gqlRequest`).
-- `createStreamInfo()` declares every StreamInfo field up front (70 vaft, 31 video-swap-new).
+- `createStreamInfo()` declares every StreamInfo field up front (71 vaft, 31 video-swap-new).
 
 ## Conventions
 
 - Synced pairs carry identical logic. Tests require each userscript/uBlock pair to match statement for statement at top level. uBlock files start with the line `twitch-videoad.js text/javascript` (resource header, not JS); tooling strips it.
-- Version bump for any functional change: `@version` and `ourTwitchAdSolutionsVersion` together, in every format of that script. Tests require vaft and video-swap-new to report one version in `@version`, diagnostics and the settings panel. Current working-tree versions: vaft 68.5.50/135, video-swap-new 1.99/67, strip 1.14/31, Brave helper 1.3.7/11.
+- Version bump for any functional change: `@version` and `ourTwitchAdSolutionsVersion` together, in every format of that script. Tests require vaft and video-swap-new to report one version in `@version`, diagnostics and the settings panel. Current working-tree versions: vaft 68.5.54/139, video-swap-new 1.102/70, strip 1.16/33, Brave helper 1.3.8/12.
 - Naming differs per script: vaft `AdSignifiers`, `AdSegmentURLPatterns`, `ForceAccessTokenPlayerType`, `ReloadPlayerAfterAd`; video-swap-new `AD_SIGNIFIERS`, `AD_SEGMENT_URL_PATTERNS`, `OPT_FORCE_ACCESS_TOKEN_PLAYER_TYPE`, `ReloadPlayerAfterAd`; strip `ForceAccessTokenPlayerType` (default `site`), `ReloadPlayerAfterAds`.
 - Logging (vaft): `[AD DEBUG]` lines go through `tasLog()`, which calls `console.log` and keeps the line for the bug report. `tasLog` is serialized into the worker blob; in the worker it posts `{ key: 'TASLog', text }` and the page's worker listener stores it with `recordTASLog` (150 lines, 400 chars each). `redactTASLog` hides channel names, URLs and tokens when the report or export is built, never at capture. New vaft logs should use `tasLog`; the nested-frame, clip-editor and duplicate-script exits still call `console.log`. video-swap-new and strip call `console.log` directly. Many logs are deduped per break or per page load.
-- Settings: `localStorage` keys `twitchAdSolutions_<name>`, read once at init and injected into the worker. User-facing ones are in README; vaft-only toggles include `backupSwapFirst`, `preferLowQualityBackup`, `fastAutoplayFirstTry`, `recoverFromSilentMute`, `disableAdSpoofing` (default `'true'` = spoofing off), `disablePostBreakWedge`, `pageRefreshFallback`, `iosSoftReload` (default on), `alignBackupSequence`, `keepBackupSessions`, `untrackedReload`, `unhookedPageReload`, `disableReloadCap`, `driftCorrectionRate` (1.1). `earlyReloadPollThreshold` defaults to 3 in vaft and 5 in video-swap-new. README's settings table lists only some keys.
-- Backup player types: vaft `embed`, `site`, `popout`, `mobile_web`; video-swap-new `embed`, `popout`, `mobile_web`. `autoplay` (360p) is only a last-resort/fast-path backup in vaft and is never pinned.
+- Settings: `localStorage` keys `twitchAdSolutions_<name>`, read once at init and injected into the worker. User-facing ones are in README; vaft-only toggles include `backupSwapFirst`, `preferLowQualityBackup`, `fastAutoplayFirstTry`, `recoverFromSilentMute`, `disableAdSpoofing` (default `'true'` = spoofing off), `disablePostBreakWedge`, `pageRefreshFallback`, `iosSoftReload` (default on), `alignBackupSequence`, `keepBackupSessions`, `backupTokensSignedOut`, `liveMarkerBreakEnd`, `untrackedReload`, `unhookedPageReload`, `disableReloadCap`, `driftCorrectionRate` (1.1). `earlyReloadPollThreshold` defaults to 3 in vaft and 5 in video-swap-new. README's settings table lists only some keys.
+- Backup player types: vaft `site`, `site-IOS` (site token on platform ios, usher `player_type=site`), `channel_home_live`, `dashboard`, `popout`, `mobile_web`, `embed`; backup tokens are requested signed out by default (`backupTokensSignedOut`); video-swap-new `embed`, `popout`, `mobile_web`. `autoplay` (360p) is only a last-resort/fast-path backup in vaft and is never pinned.
 - Overlay hiding: only exact attribute selectors with no parent walking (currently `[data-test-selector="sda-wrapper"]`). Broader hides (`.player-overlay-background`, ad-break text match) were removed for hiding real UI.
 - Changelog entries are prose paragraphs that end with an evidence classification, validation done, and the version line.
 
@@ -91,11 +92,14 @@ Functions serialized with `.toString()` into the worker blob cannot reference ou
 - Hidden-page behaviour cannot be tested with Playwright (it reports pages as visible). Use `live:background`, which drives Chrome over CDP. Chrome counts a fully covered window as hidden, and opens automatic PiP when a playing tab is hidden; `--no-auto-pip` is best effort.
 - Twitch's player reacts badly to mixed m3u8 sources (freezes, repeats, desync); many recovery paths exist only to undo that. Change timing constants with care.
 
-## Current state (2026-11-26)
+## Current state (2026-12-09)
 
-- Latest release v68.5.49 (2026-11-26): vaft skips the post-break video-wedge check while the page is hidden and no Picture-in-Picture window is open. The working tree includes an unreleased preventive fix excluding `twitch-trigger` and `twitch-maf-ad` from VAFT and video-swap-new ad detection; no captured or live playlist in this repository exercises the risky `CLASS`-before-`ID` order.
+- v68.5.54 (unreleased, after PR 91): vaft ports signed-out backup tokens, `site-IOS`/`channel_home_live`/`dashboard` backups and the live-marker break end from ryanbr and Helli24; all three scripts keep Auto quality across reloads. Upstream field evidence only.
+- Latest release v68.5.53 (2026-12-09, PR 91, issue 90): while every backup type carries ads, vaft no longer hard-reloads a frozen ad backup mid-break, and logs the last-resort fallback once per break; confirmed live on streamerhouse. `live:background` gained `--skip-breaks`. Follow-ups: end-of-break log says `stripped 0` after all-stripped polls; breaks joined at page load stay black after a clean backup appears. v68.5.50-52 (2026-12-05/06): ad-signifier metadata fix, upstream playback hardening, recovery options in settings panel, CodeQL advanced setup.
+- Earlier: v68.5.49 (2026-11-26): vaft skips the post-break video-wedge check while the page is hidden and no Picture-in-Picture window is open.
 - Previous: v68.5.48 (PR 76, issue 74): vaft defers player reloads and pause/play while the page is hidden; confirmed live that 68.5.47 still stalls via the auto-PiP pause/play. Earlier: v68.5.47 (issue 74): vaft reloads in a hidden tab keep the playing player (soft, token refreshed) instead of building a new one that stays stopped until the tab is shown; position-jump drift check now subtracts elapsed time. v68.5.46 (PR 73) vaft adds `[AD DEBUG]` console lines to the bug report; v68.5.45 (PR 72) vaft ports from the Helli24 fork; v68.5.44 (PRs 65-69) sync guard tests, video-swap-new audio-only backup merge fix, vaft post-reload pinned-backup probe fix.
-- PR #70 merged after v68.5.44: release workflow split into read-only `build` and write-only `publish` jobs, actions pinned to commit SHAs.- Open PR #57: Dependabot bump of @playwright/test 1.64.1 -> 1.65.1.
+- PR #70 merged after v68.5.44: release workflow split into read-only `build` and write-only `publish` jobs, actions pinned to commit SHAs.
+- Dependabot PRs cleared 2026-12-09: #57 (Playwright 1.65.1), #88 (setup-node 7.2.0, action-gh-release 3.0.5), #89 (Playwright 1.65.2, globals 17.15.0).
 - Decided: keep `@updateURL`/`@downloadURL` and README install links on `raw/master`, not release asset links.
 - Suggested, not done: branch protection "include administrators" (owner's setting).
 - The "Violentmonkey test" copy (`vaft/vaft-violentmonkey.user.js`) was removed with its test-harness entries; Violentmonkey users install `vaft/vaft.user.js`.
@@ -107,7 +111,7 @@ After any change that alters features, commands, setup steps, folder structure, 
 
 ## Git and PRs
 
-- Remote `origin` = xBandaku/TwitchAdSolutions. Owner decided not to add an `upstream` remote for ryanbr. master is the release branch; changes land through feature branches (`fix/`, `feat/`, `test/`, `ci/`, `release/`) and PRs merged to master after CI (`Project checks` matrix Node 22/24 x Ubuntu/Windows, source lint, workflow lint, browser fixtures, `release-tests`). Tags `vX.Y.Z` are snapshots of master.
+- Remote `origin` = xBandaku/TwitchAdSolutions. Owner decided not to add an `upstream` remote for ryanbr. master is the release branch; changes land through feature branches (`fix/`, `feat/`, `test/`, `ci/`, `release/`) and PRs merged to master after CI. `Project checks` (validate.yml) runs Node 24 on Ubuntu (also builds the package) and Node 22 on Windows, source lint, workflow lint, and browser fixtures (Chromium only on PRs; Firefox and WebKit on master pushes and in release.yml). Markdown-only PRs skip everything except source lint. The single required status check is `Checks passed`, which fails if any job failed. Tags `vX.Y.Z` are snapshots of master.
 - Keep one version of each script, with matching userscript and uBlock formats where both exist. Do not add separate beta or testing scripts.
 - PR bodies follow `.github/pull_request_template.md` (trigger, evidence classification, reproduction, missing evidence, validation).
 - Do not add attribution to pull requests or commits. In PR descriptions, leave out the hidden claude-projects-attribution comment, the "Requested by ... · project thread" line, the "Generated with Claude Code" line, and any claude.ai session link. In commit messages, leave out Co-Authored-By: Claude and Claude-Session trailers.

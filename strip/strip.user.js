@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (strip) - BAD, DON'T USE THIS
 // @namespace    https://github.com/ryanbr/TwitchAdSolutions
-// @version      1.15
+// @version      1.16
 // @description  Multiple solutions for blocking Twitch ads (strip)
 // @updateURL    https://github.com/xBandaku/TwitchAdSolutions/raw/master/strip/strip.user.js
 // @downloadURL  https://github.com/xBandaku/TwitchAdSolutions/raw/master/strip/strip.user.js
@@ -13,7 +13,7 @@
 // ==/UserScript==
 (function() {
     'use strict';
-    const ourTwitchAdSolutionsVersion = 32;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 33;// Used to prevent conflicts with outdated versions of the scripts
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
         console.log("skipping strip as there's another script active. ourVersion:" + ourTwitchAdSolutionsVersion + " activeVersion:" + window.twitchAdSolutionsVersion);
         window.twitchAdSolutionsVersion = ourTwitchAdSolutionsVersion;
@@ -487,6 +487,18 @@
             return realFetch.apply(this, arguments);
         };
     }
+    // A fixed saved quality is pinned across a reload. Under Auto Twitch saves {"default":"auto"}; writing the
+    // rendition Auto had picked over it left the reloaded player stuck there (ryanbr#342).
+    function isFixedQualityPreference(raw) {
+        try {
+            if (typeof raw !== 'string' || !raw) return false;
+            const parsed = JSON.parse(raw);
+            const group = parsed && typeof parsed === 'object' ? parsed.default : parsed;
+            return typeof group === 'string' && group.trim() !== '' && group.trim().toLowerCase() !== 'auto';
+        } catch {
+            return false;
+        }
+    }
     function reloadTwitchPlayer(isPausePlay) {
         // Taken from ttv-tools / ffz
         // https://github.com/Nerixyz/ttv-tools/blob/master/src/context/twitch-player.ts
@@ -568,7 +580,7 @@
                 localStorage.setItem(lsKeyMuted, JSON.stringify({default:player.core.state.muted}));
                 localStorage.setItem(lsKeyVolume, player.core.state.volume);
             }
-            if (localStorageHookFailed && player?.core?.state?.quality?.group) {
+            if (localStorageHookFailed && player?.core?.state?.quality?.group && isFixedQualityPreference(currentQualityLS)) {
                 localStorage.setItem(lsKeyQuality, JSON.stringify({default:player.core.state.quality.group}));
             }
         } catch {}

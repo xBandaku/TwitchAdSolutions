@@ -163,3 +163,18 @@ for (const file of ['vaft/vaft.user.js', 'vaft/vaft-ublock-origin.js']) {
         assert.ok(window.__tasDiagnostics.logs[0].text.includes('SecretStreamer'), 'redaction must not alter the stored line');
     });
 }
+
+test('synthetic resilience: reloads pin only a fixed saved quality, never Auto (ryanbr#342)', () => {
+    for (const file of ['vaft/vaft.user.js', 'vaft/vaft-ublock-origin.js', 'video-swap-new/video-swap-new.user.js',
+        'video-swap-new/video-swap-new-ublock-origin.js', 'strip/strip.user.js']) {
+        const source = readScript(file);
+        const context = createScriptContext(source, { console });
+        const fixed = raw => context.isFixedQualityPreference(raw);
+        assert.equal(fixed('{"default":"auto"}'), false, file);
+        assert.equal(fixed('{"default":" Auto "}'), false, file);
+        assert.equal(fixed(null), false, file);
+        assert.equal(fixed('not json'), false, file);
+        assert.equal(fixed('{"default":"720p30"}'), true, file);
+        assert.match(source, /quality\?\.group && isFixedQualityPreference\(/, file + ' guards the quality write');
+    }
+});
