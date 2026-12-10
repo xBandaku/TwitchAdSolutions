@@ -1582,6 +1582,28 @@ for (const file of files) {
         assert.equal(logs.filter(line => String(line).includes('as last-resort fallback')).length, 1);
     });
 
+    test('synthetic resilience: ' + file + ' reports the ad segments stripped over the whole break', async () => {
+        let now = 100000;
+        const { context } = harness(file, { Date: class extends Date { static now() { return now; } } });
+        const logs = [];
+        context.console.log = line => logs.push(String(line));
+        const { url } = registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+        const adBackup = markedLive.replace('#EXTINF:2.000,live\nhttps://fixture.invalid/live.ts', '#EXTINF:2.000,\nhttps://fixture.invalid/ad-1.ts\n#EXTINF:2.000,\nhttps://fixture.invalid/ad-2.ts');
+        let backupClean = false;
+        const { realFetch } = backupFixture(context, () => backupClean ? clean : adBackup);
+        await context.processM3U8(url, markedLive, realFetch);
+        // A clean backup covering the rest of the break strips nothing, which must not erase the earlier count.
+        backupClean = true;
+        now += 2000;
+        await context.processM3U8(url, markedLive, realFetch);
+        for (let sequence = 101; sequence <= 103; sequence++) {
+            now += 2000;
+            await context.processM3U8(url, clean.replace('SEQUENCE:100', 'SEQUENCE:' + sequence), realFetch);
+        }
+        assert.deepEqual(logs.filter(line => line.includes('Finished blocking ads')).map(line => line.split(',')[0]), ['[AD DEBUG] Finished blocking ads — stripped 2 ad segments']);
+        assert.ok(!logs.some(line => line.includes('No ad segments stripped')));
+    });
+
     test('synthetic resilience: ' + file + ' probes a clean active backup before the fast-autoplay type', async () => {
         const { context } = harness(file);
         const { url, stream } = registerStream(context, {

@@ -21,7 +21,7 @@
 6. [Evidence rules](#evidence-rules)
 7. [vaft behaviour worth knowing](#vaft-behaviour-worth-knowing)
 8. [Gotchas](#gotchas)
-9. [Current state](#current-state-2026-12-09)
+9. [Current state](#current-state-2026-12-10)
 10. [Keeping docs in sync](#keeping-docs-in-sync)
 11. [Git and PRs](#git-and-prs)
 12. [Agent skills](#agent-skills)
@@ -119,7 +119,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 - **Where state goes:** declare it in `declareOptions()` (also serialized) or in the inline blob template literal.
 - **Passing window values in:** assign them after `declareOptions(self)`, e.g. `ReloadPlayerAfterAd = ${ReloadPlayerAfterAd};`.
 - **Failure mode:** hoisting a regex or touching an outer variable from these functions throws `ReferenceError` **only at runtime inside the worker** (v68.5.42 fixed one in video-swap-new's `gqlRequest`).
-- `createStreamInfo()` declares every StreamInfo field up front (71 in vaft, 31 in video-swap-new).
+- `createStreamInfo()` declares every StreamInfo field up front (72 in vaft, 31 in video-swap-new).
 
 ---
 
@@ -135,7 +135,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 | Script | `@version` | Internal |
 |---|---|---|
-| vaft | 68.5.54 | 139 |
+| vaft | 68.5.55 | 140 |
 | video-swap-new | 1.102 | 70 |
 | strip | 1.16 | 33 |
 | Brave helper | 1.3.8 | 12 |
@@ -239,17 +239,19 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 ---
 
-## Current state (2026-12-09)
+## Current state (2026-12-10)
 
-**Unreleased: v68.5.54** (after PR 91)
+**v68.5.55** (PR 96)
+- vaft's end-of-break log counts segments stripped over the whole break (`StrippedAdSegmentsThisBreak`). Reload decisions still use `NumStrippedAdSegments`, which drops to 0 on any poll that strips nothing, so the cycle-rescue reload skip is nearly unreachable (not changed).
+- Page-load black screen: visible-tab live runs on 2026-12-10 showed it comes from every backup type carrying ads. The "black after a clean backup" report was a hidden tab. Documented in `issues.md`, no code change.
+
+**v68.5.54 (2026-12-09, PR 92)**
 - vaft ports signed-out backup tokens, `site-IOS` / `channel_home_live` / `dashboard` backups and the live-marker break end from ryanbr and Helli24.
 - All three scripts keep Auto quality across reloads.
-- Evidence: upstream field evidence only.
 
-**Latest release: v68.5.53 (2026-12-09, PR 91, issue 90)**
+**v68.5.53 (2026-12-09, PR 91, issue 90)**
 - While every backup type carries ads, vaft no longer hard-reloads a frozen ad backup mid-break, and logs the last-resort fallback once per break. **Confirmed live** on streamerhouse.
 - `live:background` gained `--skip-breaks`.
-- Follow-ups: the end-of-break log says `stripped 0` after all-stripped polls; breaks joined at page load stay black after a clean backup appears.
 
 **Recent history**
 
@@ -270,9 +272,8 @@ These functions are serialized with `.toString()` into the worker blob and **can
 - 💭 Suggested, not done: branch protection "include administrators" (owner's setting).
 
 **Open**
-- Issue #90: screen blackout during ads, failing to find a clean stream. Partly addressed in v68.5.53; breaks joined at page load can still stay black.
+- Issue #90: screen blackout during ads, failing to find a clean stream. Partly addressed in v68.5.53; a break joined at page load stays black while every backup type carries ads.
 - Known issues (`issues.md`): streams sometimes appear offline during ads (cause unknown); long black screen on reload; vaft freezing/desync during ads; no m.twitch.tv support.
-- Open PR #96: vaft 68.5.55, count stripped ad segments over the whole break.
 
 ---
 
