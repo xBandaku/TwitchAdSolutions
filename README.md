@@ -20,17 +20,21 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
+---
+
 ## Install
 
-Run one Twitch ad blocker at a time. Remove any older TwitchAdSolutions install before adding a new one.
+> [!IMPORTANT]
+> Run one Twitch ad blocker at a time. Remove any older TwitchAdSolutions install before adding a new one.
 
 | Script | Userscript | uBlock Origin | Use it when |
 | --- | --- | --- | --- |
-| **vaft** | [Install](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/vaft.user.js) | [Resource URL](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/vaft-ublock-origin.js) | Start here. |
+| ⭐ **vaft** | [Install](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/vaft.user.js) | [Resource URL](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/vaft-ublock-origin.js) | Start here. |
 | video-swap-new | [Install](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/video-swap-new/video-swap-new.user.js) | [Resource URL](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/video-swap-new/video-swap-new-ublock-origin.js) | vaft misbehaves for you. It uses a different backup-stream implementation. |
 | twitch-brave-fix | [Install](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/twitch-brave-fix.user.js) | [Resource URL](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/twitch-brave-fix-ublock-origin.js) | You use Brave. Add it next to vaft or video-swap-new, not instead of them. |
 
-Playback can pause briefly or drop to 360p while an ad break runs. vaft tries to restore full quality when the break ends.
+> [!NOTE]
+> Playback can pause briefly or drop to 360p while an ad break runs. vaft tries to restore full quality when the break ends.
 
 ### Userscript manager
 
@@ -38,7 +42,8 @@ Playback can pause briefly or drop to 360p while an ad break runs. vaft tries to
 2. Open the vaft **Install** link above and confirm. If the browser downloads the file instead, import it from the manager's dashboard.
 3. Reload Twitch.
 
-On Chrome with a Manifest V3 manager such as Tampermonkey, turn on **Allow user scripts** in the extension's details page first ([more](issues.md)).
+> [!TIP]
+> On Chrome with a Manifest V3 manager such as Tampermonkey, turn on **Allow user scripts** in the extension's details page first ([more](issues.md)).
 
 ### uBlock Origin
 
@@ -65,6 +70,8 @@ Remove the `twitch.tv##+js(twitch-videoad)` filter and the resource URL. Set `us
 
 </details>
 
+---
+
 ## Settings
 
 Nothing needs configuring. To change behaviour in vaft or video-swap-new, click **Ad blocker settings** in the bottom-right corner of Twitch. From there you can:
@@ -78,7 +85,9 @@ vaft puts its extra options under **Advanced recovery settings**. One of them, *
 
 ### Diagnostics
 
-Turn on **Show backup and recovery status** to see the active backup type, resolution, worker hook status and latest recovery request on the player. **Playback timeline** lists recent events. **Export diagnostics** saves the local event log, and **Generate bug report** fills in an issue template; in vaft it includes recent `[AD DEBUG]` console lines with channel names, URLs and tokens redacted. Nothing is sent anywhere until you submit it yourself, so read it first.
+Turn on **Show backup and recovery status** to see the active backup type, resolution, worker hook status and latest recovery request on the player. **Playback timeline** lists recent events. **Export diagnostics** saves the local event log, and **Generate bug report** fills in an issue template; in vaft it includes recent `[AD DEBUG]` console lines with channel names, URLs and tokens redacted. 
+> [!NOTE]
+> Nothing is sent anywhere until you submit it yourself, so read it first.
 
 <details>
 <summary>All settings as <code>localStorage</code> keys</summary>
@@ -128,20 +137,25 @@ During an `autoplay` backup, Twitch's quality menu can still say Source while th
 
 </details>
 
+---
+
 ## Troubleshooting
 
 First check that the script is enabled and has the permissions it needs, that no other Twitch ad blocker is running, and reload the page. Open the developer console on a stream: vaft prints `[AD DEBUG] TwitchAdSolutions vaft v<version> loading` when it starts.
 
 ### Known extension conflicts
 
-These extensions change the same Twitch requests and are known to break the scripts: 7TV, TTV-AB, Purple AdBlock and TwitchNoSub. Disable them on twitch.tv.
+> [!WARNING]
+> These extensions change the same Twitch requests and are known to break the scripts: **7TV, TTV-AB, Purple AdBlock and TwitchNoSub**. Disable them on twitch.tv.
 
 ### More help
 
-- [issues.md](issues.md): freezing, buffering, black screens and scripts that never load
-- [DEBUG.md](DEBUG.md): opening the console and reading the `[AD DEBUG]` lines
-- [full-list.md](full-list.md): other ways to block Twitch ads, including mobile
-- [Open a bug report](https://github.com/xBandaku/TwitchAdSolutions/issues/new?template=bug_report.yml) with your browser, script version, extensions and console log, or attach the output of **Generate bug report**
+- 🛠️ [issues.md](issues.md): freezing, buffering, black screens and scripts that never load
+- 🔍 [DEBUG.md](DEBUG.md): opening the console and reading the `[AD DEBUG]` lines
+- 📋 [full-list.md](full-list.md): other ways to block Twitch ads, including mobile
+- 🐛 [Open a bug report](https://github.com/xBandaku/TwitchAdSolutions/issues/new?template=bug_report.yml) with your browser, script version, extensions and console log, or attach the output of **Generate bug report**
+
+---
 
 ## Development
 
@@ -168,6 +182,8 @@ CI runs the tests on Node 24 (Ubuntu) and Node 22 (Windows) and the browser fixt
 - Joining a channel usually lands in a preroll or a break already in progress. To test a break that starts while the stream is playing, add `--skip-breaks 1` and a longer `--seconds`.
 
 </details>
+
+---
 
 ## Credits and license
 

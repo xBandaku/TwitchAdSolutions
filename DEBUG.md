@@ -1,28 +1,33 @@
-# Debugging TwitchAdSolutions
+# 🔍 Debugging TwitchAdSolutions
 
-## Opening the Browser Console
+> How to read the `[AD DEBUG]` console output, recognise a healthy ad break, and report a bug with the right information.
 
-### Chrome / Edge
-1. Press `F12` or `Ctrl+Shift+J` (Windows/Linux) / `Cmd+Option+J` (Mac)
-2. Click the **Console** tab
-3. Change from `Default` to `INFO` only to just show our Twitch logs and nothing else.
-4. Copy 20+ lines of these debug lines, paste in the Github report. More debug info the better.
+## Contents
 
-### Firefox
-1. Press `F12` or `Ctrl+Shift+K` (Windows/Linux) / `Cmd+Option+K` (Mac)
-2. Click the **Console** tab
-3. Change to `INFO` only to just show our Twitch logs and nothing else.
-4. Copy 20+ lines of these debug lines, paste in the Github report. More debug info the better.
+1. [Opening the browser console](#opening-the-browser-console)
+2. [What to look for](#what-to-look-for)
+3. [Common issues](#common-issues)
+4. [Reporting a bug](#reporting-a-bug)
+5. [localStorage configuration](#localstorage-configuration)
 
-### Safari
-1. Enable Developer Tools: Settings > Advanced > Show Develop menu
-2. Press `Cmd+Option+C`
-3. Click the **Console** tab
-4. Copy 20+ lines of these debug lines, paste in the Github report. More debug info the better.
+---
 
-## What to Look For
+## Opening the browser console
 
-### Startup (should appear on every page load)
+| Browser | Open console | Filter to our logs |
+|---|---|---|
+| **Chrome / Edge** | `F12` or `Ctrl+Shift+J` (Windows/Linux) / `Cmd+Option+J` (Mac), then the **Console** tab | Change the level from `Default` to `INFO` only |
+| **Firefox** | `F12` or `Ctrl+Shift+K` (Windows/Linux) / `Cmd+Option+K` (Mac), then the **Console** tab | Change to `INFO` only |
+| **Safari** | Enable Developer Tools first (**Settings › Advanced › Show Develop menu**), then `Cmd+Option+C` and the **Console** tab | — |
+
+> [!TIP]
+> Copy **20+ lines** of the debug output and paste them into the GitHub report. The more debug info, the better.
+
+---
+
+## What to look for
+
+### ✅ Startup (should appear on every page load)
 
 ```
 [AD DEBUG] TwitchAdSolutions vaft v44 loading
@@ -33,9 +38,10 @@
 [AD DEBUG] New stream session — channel: <channel>, API: v2
 ```
 
-If you don't see `vaft v<number> loading`, the script isn't running. Check your userscript manager or uBO resource override.
+> [!WARNING]
+> If you don't see `vaft v<number> loading`, the script isn't running. Check your userscript manager or uBO resource override.
 
-### Normal Ad Break (ad-free backup, nothing stripped)
+### ✅ Normal ad break: ad-free backup, nothing stripped
 
 ```
 [AD DEBUG] Ad detected — type: midroll, channel: <channel>, signifiers: stitched, stitched-ad, X-TV-TWITCH-AD
@@ -46,9 +52,12 @@ Finished blocking ads — stripped 0 ad segments
 [AD DEBUG] Reloading Twitch player (hard, attempt 1/2)
 ```
 
-The backup stream had no ads, so nothing was stripped. The player reloads once afterwards to drop the backup's buffered segments (and to get Source quality back after the 360p `autoplay` backup). While the tab is hidden the reload keeps the current player and only refreshes the token, logged as `soft, tab hidden`, so a stream playing in the background keeps going.
+The backup stream had no ads, so nothing was stripped. The player reloads once afterwards to drop the backup's buffered segments (and to get Source quality back after the 360p `autoplay` backup).
 
-### Normal Ad Break (SSAI, segments stripped)
+> [!NOTE]
+> While the tab is hidden, the reload keeps the current player and only refreshes the token, logged as `soft, tab hidden`, so a stream playing in the background keeps going.
+
+### ✅ Normal ad break: SSAI, segments stripped
 
 ```
 [AD DEBUG] Ad detected — type: midroll, channel: <channel>, signifiers: stitched, stitched-ad, X-TV-TWITCH-AD
@@ -61,9 +70,9 @@ Reloading Twitch player
 [AD DEBUG] Drift correction complete — resumed normal playback speed
 ```
 
-Real ad segments were removed. Player reloads after the ad break and catches up to live.
+Real ad segments were removed. The player reloads after the ad break and catches up to live.
 
-### CSAI Fast Path (no backup switch)
+### ⭐ CSAI fast path: no backup switch
 
 ```
 [AD DEBUG] Ad detected — type: midroll, channel: <channel>, signifiers: stitched, stitched-ad, X-TV-TWITCH-AD
@@ -72,15 +81,17 @@ Finished blocking ads — stripped 0 ad segments
 [AD DEBUG] CSAI-only ad break (stripped 0) — clearing backup without player action
 ```
 
-Best case — no backup stream switch, no rebuffer gap. The main stream plays uninterrupted.
+Best case: no backup stream switch and no rebuffer gap. The main stream plays uninterrupted.
 
-## Common Issues
+---
+
+## Common issues
 
 ### Script not loading
 
 | Console message | Meaning |
 |---|---|
-| No `[AD DEBUG]` messages at all | Script not injected. Check userscript manager is enabled for twitch.tv |
+| No `[AD DEBUG]` messages at all | Script not injected. Check the userscript manager is enabled for twitch.tv |
 | `Failed to fetch worker JS — falling back to unmodified worker` | Sync XHR blocked (iOS Safari). Stream plays but ads won't be blocked |
 | `CONFLICT: vaft v<X> skipped — another script already active (v<Y>)` | Duplicate scripts installed. Remove one |
 
@@ -90,7 +101,7 @@ Best case — no backup stream switch, no rebuffer gap. The main stream plays un
 |---|---|
 | `No ad-free backup stream found` | All backup player types also have ads. Ads may show briefly |
 | `Ads will leak due to missing resolution info` | Stream resolution not found. Rare edge case |
-| `signifiers:` (empty after signifiers:) | Ad detection mismatch. Update to latest version |
+| `signifiers:` (empty after `signifiers:`) | Ad detection mismatch. Update to the latest version |
 
 ### Player issues
 
@@ -98,7 +109,7 @@ Best case — no backup stream switch, no rebuffer gap. The main stream plays un
 |---|---|
 | `Attempt to fix buffering position:X bufferedPosition:Y bufferDuration:Z` | Buffer monitor detected a stall and is attempting pause/play |
 | `Video state: readyState=2 networkState=2 ... paused=true` | Player stalled with insufficient data. May self-recover |
-| `Position jumped Xs — starting drift correction` | Player position moved X seconds further than the time since the last check. Drift correction speeds up to catch live edge |
+| `Position jumped Xs — starting drift correction` | Player position moved X seconds further than the time since the last check. Drift correction speeds up to catch the live edge |
 | `Downgraded reload to pause/play to preserve PiP` | PiP mode active. Using lighter recovery to keep PiP open |
 
 ### Twitch API issues
@@ -111,19 +122,25 @@ Best case — no backup stream switch, no rebuffer gap. The main stream plays un
 | `GQL response format changed — missing data.streamPlaybackAccessToken` | Twitch changed their API. Script needs updating |
 | `FetchRequest timed out` | GQL request took >15s. Network issue or Twitch outage |
 
-## Reporting a Bug
+---
 
-When reporting an issue, include:
+## Reporting a bug
 
-1. **Script version** — the `vaft v<number>` from the first console line
-2. **Browser and install method** — e.g. Chrome + Tampermonkey, Firefox + uBO
-3. **Console log** — in vaft, **Generate bug report** in the settings panel already includes the last 50 `[AD DEBUG]` lines with channel names, URLs and tokens redacted. Otherwise copy the full `[AD DEBUG]` output. Use a paste service like [logpasta.com](https://logpasta.com) for long logs
-4. **What happened** — describe what you saw (loading circle, video pause, ad shown, etc.)
-5. **Channel** — which Twitch channel you were watching
+Include:
 
-## localStorage Configuration
+| # | What | Details |
+|---|---|---|
+| 1 | **Script version** | The `vaft v<number>` from the first console line |
+| 2 | **Browser and install method** | e.g. Chrome + Tampermonkey, Firefox + uBO |
+| 3 | **Console log** | In vaft, **Generate bug report** in the settings panel already includes the last 50 `[AD DEBUG]` lines with channel names, URLs and tokens redacted. Otherwise copy the full `[AD DEBUG]` output. Use a paste service like [logpasta.com](https://logpasta.com) for long logs |
+| 4 | **What happened** | What you saw (loading circle, video pause, ad shown, etc.) |
+| 5 | **Channel** | Which Twitch channel you were watching |
 
-You can change settings via the browser console:
+---
+
+## localStorage configuration
+
+You can change settings from the browser console:
 
 ```js
 // Disable reload after ads (use pause/play instead)
@@ -142,4 +159,5 @@ localStorage.setItem('twitchAdSolutions_disableReloadCap', 'true');
 localStorage.setItem('twitchAdSolutions_hideAdOverlay', 'true');
 ```
 
-Refresh the page after changing settings.
+> [!IMPORTANT]
+> Refresh the page after changing settings. The full settings table is in the [README](README.md#settings).
