@@ -1743,6 +1743,33 @@ for (const file of files) {
         assert.equal(flakyStream.stream.SignedInBackupFallback, false, 'HTTP 404 media playlists keep signed-out tokens');
     });
 
+    test('synthetic resilience: ' + file + ' logs why a backup media playlist was rejected, once per type per break (#90)', async () => {
+        let now = 100000;
+        const { context } = harness(file, { Date: class extends Date { static now() { return now; } } });
+        const logs = [];
+        context.console.log = line => logs.push(String(line));
+        context.BackupTokensSignedOut = false;
+        const { url, stream } = registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+        const fixture = backupFixture(context, () => segmentless).realFetch;
+        let media = 'segmentless';
+        const realFetch = async input => new URL(String(input)).hostname === 'usher.ttvnw.net' || media === 'segmentless'
+            ? fixture(input) : new Response('', { status: 404 });
+        const rejected = () => logs.filter(line => line.includes('No valid backup media playlist for'));
+        await context.processM3U8(url, markedLive, realFetch);
+        const first = rejected();
+        assert.ok(first.length >= 3);
+        assert.match(first[0], /\(\d+ bytes, 0 URI lines, tags: #EXTM3U #EXT-X-TARGETDURATION #EXT-X-MEDIA-SEQUENCE\)$/);
+        assert.ok(first.every(line => !line.includes('fixture.invalid')), 'no URLs in the log');
+        now += context.BackupRetryDelay;
+        await context.processM3U8(url, markedLive, realFetch);
+        assert.equal(rejected().length, first.length, 'each type is logged once per break');
+        stream.LoggedInvalidMediaByType.clear();
+        media = 'missing';
+        now += context.BackupRetryDelay;
+        await context.processM3U8(url, markedLive, realFetch);
+        assert.match(rejected().at(-1), /\(HTTP 404\)$/);
+    });
+
     test('synthetic resilience: ' + file + ' logs a failed backup search only on polls that searched (#90)', async () => {
         let now = 100000;
         const { context } = harness(file, { Date: class extends Date { static now() { return now; } } });

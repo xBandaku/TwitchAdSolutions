@@ -37,7 +37,7 @@ twitch-videoad.js text/javascript
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 141;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 142;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'uBlock Origin';
     tasLog('[AD DEBUG] TwitchAdSolutions vaft v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
@@ -218,6 +218,7 @@ twitch-videoad.js text/javascript
             LastCommittedBackupPlayerType: null,
             FailedBackupPlayerTypes: new Map(),
             LoggedBackupAdsByType: null,
+            LoggedInvalidMediaByType: null,
             CycleRescuedThisBreak: false,
             LoggedCodecMismatchThisBreak: false,
             LoggedCodecUnknownThisBreak: false,
@@ -859,13 +860,23 @@ twitch-videoad.js text/javascript
             status = response.status;
             if (status !== 200) {
                 reportTASRequest(stage, 'http-error', status, startedAt);
+                if (outcome) outcome.result = 'HTTP ' + status;
                 return null;
             }
             reading = true;
             const text = await response.text();
             if (!text.trimStart().startsWith('#EXTM3U') || (media && !text.includes('#EXTINF:'))) {
                 reportTASRequest(stage, 'invalid-response', status, startedAt);
-                if (outcome) outcome.result = 'invalid-response';
+                if (outcome) {
+                    // The shape of the rejected playlist, without URLs or tokens: size, URI lines and tag names (#90).
+                    const lines = text.split(/\r?\n/);
+                    const tagNames = [...new Set(lines.filter(line => line.startsWith('#')).map(line => line.split(/[:,]/)[0]))];
+                    const uriLines = lines.filter(line => line.trim() && !line.startsWith('#')).length;
+                    outcome.result = 'invalid-response';
+                    outcome.shape = text.length + ' bytes, ' + uriLines + ' URI lines, ' + (text.trimStart().startsWith('#EXTM3U')
+                        ? 'tags: ' + (tagNames.slice(0, 14).join(' ') || 'none')
+                        : 'not HLS, starts "' + text.trimStart().slice(0, 16).replace(/[^\w<>!#:. -]/g, '?') + '"');
+                }
                 return null;
             }
             const resolved = resolvePlaylistUrls(text, response.url || url);
@@ -2094,7 +2105,12 @@ twitch-videoad.js text/javascript
                                     }
                                 }
                             } else {
-                                tasLog('[AD DEBUG] No valid backup media playlist for ' + playerType);
+                                // Once per type per break, with the rejected playlist's shape so a field report shows why (#90).
+                                if (!streamInfo.LoggedInvalidMediaByType) streamInfo.LoggedInvalidMediaByType = new Set();
+                                if (!streamInfo.LoggedInvalidMediaByType.has(playerType)) {
+                                    streamInfo.LoggedInvalidMediaByType.add(playerType);
+                                    tasLog('[AD DEBUG] No valid backup media playlist for ' + playerType + ' (' + (mediaOutcome.shape || mediaOutcome.result || 'request failed') + ')');
+                                }
                             }
                         } catch (err) {
                             tasLog('[AD DEBUG] Backup stream error for ' + playerType + ': ' + err.message);
@@ -2331,6 +2347,7 @@ twitch-videoad.js text/javascript
                 streamInfo.LoggedCodecMismatchThisBreak = false;
                 streamInfo.LoggedCodecUnknownThisBreak = false;
                 if (streamInfo.LoggedBackupAdsByType) streamInfo.LoggedBackupAdsByType.clear();
+                if (streamInfo.LoggedInvalidMediaByType) streamInfo.LoggedInvalidMediaByType.clear();
                 streamInfo.LoggedContamReorderThisBreak = false;
                 streamInfo.CleanPlaylistCount = 0;
                 resetAdEndTracking(streamInfo);
@@ -4046,7 +4063,7 @@ twitch-videoad.js text/javascript
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.56',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.57',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -4615,7 +4632,7 @@ twitch-videoad.js text/javascript
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('vaft', '68.5.56');
+        initializeTASControls('vaft', '68.5.57');
         if (document.getElementById('seventv-extension')) {
             tasLog('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }
