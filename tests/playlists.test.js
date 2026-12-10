@@ -58,10 +58,11 @@ for (const file of [...files, 'strip/strip.user.js']) {
             + '#EXT-X-PART:DURATION=0.5,URI="part.ts"\n#EXT-X-PRELOAD-HINT:TYPE=PART,URI="next.ts"\n'
             + '#EXTINF:2,ad\n./ad.ts?token=fixture\n#EXT-X-TWITCH-PREFETCH:../future.ts\n';
         const result = context.resolvePlaylistUrls(source, 'https://cdn.invalid/redirected/channel/index.m3u8');
-        for (const url of ['https://cdn.invalid/redirected/key.bin', 'https://cdn.invalid/redirected/channel/init.mp4',
-            'https://cdn.invalid/redirected/channel/part.ts', 'https://cdn.invalid/redirected/channel/next.ts',
-            'https://cdn.invalid/redirected/channel/ad.ts?token=fixture', 'https://cdn.invalid/redirected/future.ts']) {
-            assert.ok(result.includes(url), url);
-        }
+        assert.equal(result, '#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="https://cdn.invalid/redirected/key.bin"\n'
+            + '#EXT-X-MAP:URI="https://cdn.invalid/redirected/channel/init.mp4"\n'
+            + '#EXT-X-PART:DURATION=0.5,URI="https://cdn.invalid/redirected/channel/part.ts"\n'
+            + '#EXT-X-PRELOAD-HINT:TYPE=PART,URI="https://cdn.invalid/redirected/channel/next.ts"\n'
+            + '#EXTINF:2,ad\nhttps://cdn.invalid/redirected/channel/ad.ts?token=fixture\n'
+            + '#EXT-X-TWITCH-PREFETCH:https://cdn.invalid/redirected/future.ts\n');
     });
 }

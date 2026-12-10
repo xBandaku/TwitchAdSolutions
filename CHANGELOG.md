@@ -9,6 +9,10 @@
 - Evidence classification: synthetic edge case. Repository-only change; no live or captured break was checked.
 - Validation: the 6 new tests (3 cases in both VAFT formats) pass on master. With the reload decision switched to the per-break count, the `ReloadPlayerAfterAd` off and cycle-rescue cases fail with `PauseResumePlayer`. The Node suite and lint pass.
 - Versions — VAFT 68.5.56 (internal 141). Other script versions are unchanged.
+- Tests only. VAFT's buffer monitor now runs against the frozen-playback shapes from upstream PRs 346, 349 and 354: a playhead frozen at readyState 1 before a 26 s buffer hole is gap-seeked to the next range after three frozen ticks and kept if it plays, or reloaded about 8 s later if it stays frozen; a playhead frozen inside 23 s of buffered data is reloaded by the 8 s watchdog rather than nudged; a lone range ahead of the playhead gets the 3 s watchdog rather than a seek; and a stalled player that ends, is replaced without a reload, or runs into a break where every backup carries ads is left alone. The seek-past-gap and decoder-nudge paths upstream added are not ported, so where upstream seeks the fork still reloads, and those tests pin that.
+- Redirected master and media playlist tests compare the whole rewritten playlist instead of looking for a substring, and two new fake-clock tests pin the expiry boundaries of the recovery-segment cache (30 000 ms replays, 30 001 ms does not) and of a kept ad-laden backup session (replaced at exactly 60 s of ads).
+- Evidence classification: synthetic edge case for every new test; no playback code changed. Mutating the in-ad gap seek's 0.25 s margin, its two-range requirement or its 0.05 s landing offset, or either expiry comparison, fails the matching tests in both VAFT formats.
+- Validation: `npm test`, `npm run lint` and the Chromium browser fixtures (130/130) pass.
 
 ## v68.5.55 (2026-12-10)
 
