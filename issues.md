@@ -27,6 +27,8 @@ There are no plans of implementing the scripts on m.twitch.tv but there are othe
 
 The scripts can reload the player when entering/leaving ads. On some systems this may cause a long period of time where the player is black as the player is loading back in. There currently isn't any fix for this. Try a different script / solution.
 
+If you open a stream while a preroll is playing and every backup player type also carries ads, `vaft` has nothing ad-free to show, so the player stays black until the break ends. In December 2026 tests on a busy channel this lasted about 45 seconds for a 3-ad preroll. A break that starts while you are already watching freezes on the last frame instead.
+
 ## `vaft`
 
 ### Freezing / buffering / repeating segments / audio desyncs
