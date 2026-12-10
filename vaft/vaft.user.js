@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (vaft)
 // @namespace    https://github.com/ryanbr/TwitchAdSolutions
-// @version      68.5.55
+// @version      68.5.56
 // @description  Multiple solutions for blocking Twitch ads (vaft)
 // @updateURL    https://github.com/xBandaku/TwitchAdSolutions/raw/master/vaft/vaft.user.js
 // @downloadURL  https://github.com/xBandaku/TwitchAdSolutions/raw/master/vaft/vaft.user.js
@@ -48,7 +48,7 @@
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 140;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 141;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'userscript';
     tasLog('[AD DEBUG] TwitchAdSolutions vaft v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
@@ -81,6 +81,7 @@
         scope.ClientID = 'kimne78kx3ncx6brgo4mv6wki5h1ko';
         scope.PlayerRecoveryTimeout = 6000;
         scope.PlayerRecoveryPollInterval = 150;
+        scope.StuckReloadRecoveryWindowMs = 120000;// A paused player that never loaded a frame this soon after our reload is ours to recover (#90)
         scope.BackupRequestTimeout = 4000;
         scope.BackupSearchTimeout = 8000;
         scope.BackupRetryDelay = 3000;
@@ -233,6 +234,7 @@
             LastCleanNativePlaylistAt: 0,
             // Backup player type cycling
             BackupRetryAt: 0,
+            SignedInBackupFallback: false,// Set once signed-out backup tokens gave no usable media playlist; later backup tokens are signed in
             BackupEncodingsM3U8Cache: [],
             ActiveBackupPlayerType: null,
             PinnedBackupPlayerType: null,
@@ -872,7 +874,9 @@
             return realFetch(input, options);
         };
     }
-    async function fetchPlaylist(url, realFetch, timeout = BackupRequestTimeout, media = false) {
+    // outcome, when given, receives the request outcome ('ok', 'invalid-response', 'timeout' ...) so callers can tell
+    // a playlist without segments from a transient failure.
+    async function fetchPlaylist(url, realFetch, timeout = BackupRequestTimeout, media = false, outcome = null) {
         if (!url || timeout <= 0) return null;
         const startedAt = Date.now();
         const stage = media ? 'media' : 'master';
@@ -891,6 +895,7 @@
             const text = await response.text();
             if (!text.trimStart().startsWith('#EXTM3U') || (media && !text.includes('#EXTINF:'))) {
                 reportTASRequest(stage, 'invalid-response', status, startedAt);
+                if (outcome) outcome.result = 'invalid-response';
                 return null;
             }
             const resolved = resolvePlaylistUrls(text, response.url || url);
@@ -1992,6 +1997,12 @@
                 }
             }
             let activeResortM3u8 = null;
+            // Tracked per search: backup types whose media playlist came back HTTP 200 without segments (timeouts and
+            // HTTP errors don't count), and whether the search ran at all (BackupRetryAt can skip it between polls).
+            const segmentlessBackupTypes = new Set();
+            let usableBackupMedia = false;
+            let backupSearchRan = false;
+            const signedOutSearch = BackupTokensSignedOut === true && !streamInfo.SignedInBackupFallback;
             for (let playerTypeIndex = startIndex; !backupM3u8 && playerTypeIndex < playerTypesToTry.length && Date.now() < backupSearchDeadline && Date.now() >= streamInfo.BackupRetryAt; playerTypeIndex++) {
                 const playerType = playerTypesToTry[playerTypeIndex];
                 const realPlayerType = playerType.replace('-CACHED', '');
@@ -2003,6 +2014,7 @@
                 if (failedAt && (Date.now() - failedAt) < 5000) {
                     continue;
                 }
+                backupSearchRan = true;
                 const isFullyCachedPlayerType = playerType != realPlayerType;
                 let keepAdLadenSession = false;
                 for (let i = 0; i < 2 && Date.now() < backupSearchDeadline; i++) {
@@ -2014,7 +2026,7 @@
                         backupColdTokenFetches++;
                         try {
                             postStreamMessage(streamInfo, { key: 'TASDiagnostic', event: 'backup-attempt', playerType: realPlayerType });
-                            const accessTokenResponse = await getAccessToken(streamInfo.ChannelName, realPlayerType, Math.min(BackupRequestTimeout, backupSearchDeadline - Date.now()));
+                            const accessTokenResponse = await getAccessToken(streamInfo.ChannelName, realPlayerType, Math.min(BackupRequestTimeout, backupSearchDeadline - Date.now()), BackupTokensSignedOut === true && !streamInfo.SignedInBackupFallback);
                             if (accessTokenResponse.status === 200) {
                                 const accessToken = await accessTokenResponse.json();
                                 // Twitch returns streamPlaybackAccessToken in two observed shapes:
@@ -2076,7 +2088,10 @@
                             const streamM3u8Url = getStreamUrlForResolution(encodingsM3u8, currentResolution, streamInfo);
                             const backupLines = encodingsM3u8.split(/\r?\n/);
                             const backupQuality = parseAttributes(backupLines[backupLines.indexOf(streamM3u8Url) - 1]).RESOLUTION || 'unknown';
-                            const streamM3u8Response = await fetchPlaylist(streamM3u8Url, realFetch, Math.min(BackupRequestTimeout, backupSearchDeadline - Date.now()), true);
+                            const mediaOutcome = {};
+                            const streamM3u8Response = await fetchPlaylist(streamM3u8Url, realFetch, Math.min(BackupRequestTimeout, backupSearchDeadline - Date.now()), true, mediaOutcome);
+                            if (streamM3u8Response) usableBackupMedia = true;
+                            else if (mediaOutcome.result === 'invalid-response') segmentlessBackupTypes.add(realPlayerType);
                             if (streamM3u8Response) {
                                 const m3u8Text = streamM3u8Response;
                                 if (m3u8Text) {
@@ -2190,8 +2205,18 @@
             // would overwrite the cleared state and feed stale playlist data to the player,
             // causing buffer reconciliation failures and a forced reload. Check IsShowingAd
             // here to discard stale results.
-            if (Date.now() >= streamInfo.BackupRetryAt) {
+            // A signed-out search that finished after another poll switched to signed-in tokens must not delay that retry.
+            if (Date.now() >= streamInfo.BackupRetryAt && !(signedOutSearch && streamInfo.SignedInBackupFallback)) {
                 streamInfo.BackupRetryAt = backupM3u8 ? 0 : Date.now() + BackupRetryDelay;
+            }
+            // Signed-out backup tokens can return masters whose media playlists hold no segments for every
+            // type (#90 field log, 68.5.54 on Firefox). Retry signed in for the rest of this stream; that was
+            // the behaviour before signed-out tokens.
+            if (!backupM3u8 && !usableBackupMedia && segmentlessBackupTypes.size >= 3 && signedOutSearch && !streamInfo.SignedInBackupFallback) {
+                streamInfo.SignedInBackupFallback = true;
+                streamInfo.BackupEncodingsM3U8Cache = [];
+                streamInfo.BackupRetryAt = 0;
+                tasLog('[AD DEBUG] Signed-out backups returned no usable media playlist (' + [...segmentlessBackupTypes].join(', ') + ' returned no segments) — retrying backups signed in for this stream');
             }
             if (backupM3u8 && streamInfo.IsShowingAd) {
                 if (AlignBackupSequence) {
@@ -2254,7 +2279,9 @@
                 }
             } else if (backupM3u8 && !streamInfo.IsShowingAd) {
                 tasLog('[AD DEBUG] Discarded stale backup commit (' + backupPlayerType + ', ' + (Date.now() - backupSearchStart) + 'ms) — break ended during search');
-            } else {
+            } else if (backupSearchRan) {
+                // Only when this poll searched: between retries (BackupRetryAt) every poll lands here, and a
+                // player re-polling an emptied playlist would flood the 150-line bug-report log (#90).
                 tasLog('[AD DEBUG] No ad-free backup stream found — ads may leak. Tried: ' + playerTypesToTry.slice(startIndex).join(', '));
             }
             // TODO: Improve hevc stripping. It should always strip when there is a codec mismatch (both ways)
@@ -2505,7 +2532,7 @@
         }
         return { playerType, platform, hasPlatformSuffix: playerType !== candidate };
     }
-    function getAccessToken(channelName, candidate, timeout) {
+    function getAccessToken(channelName, candidate, timeout, signedOut = BackupTokensSignedOut === true) {
         const { playerType, platform } = parseBackupCandidate(candidate);
         const body = {
             operationName: 'PlaybackAccessToken',
@@ -2524,7 +2551,7 @@
                 }
             }
         };
-        return gqlRequest(body, timeout, BackupTokensSignedOut === true);
+        return gqlRequest(body, timeout, signedOut === true);
     }
     // Send a GQL request to Twitch via the main thread (workers can't make credentialed requests)
     function gqlRequest(body, timeout, signedOut) {
@@ -3595,7 +3622,17 @@
         const wasPaused = playerPaused || player.core?.paused;
         // Paused decoder internals can be the failure requiring a reset, not a user action.
         const requiredReset = forcesReset && !playerPaused && !document.pictureInPictureElement;
-        if (wasPaused && !requiredReset) {
+        // A player our own reload built that never loaded a frame is not paused by the user: it is the
+        // stuck "offline" player from #90 (paused at 0, readyState 0, ~50 s after an early reload).
+        // The weJustPaused window below is only 10 s, so without this recovery stops for good.
+        const stuckVideo = player.getHTMLVideoElement?.();
+        const stuckAfterOurReload = wasPaused && !!stuckVideo && stuckVideo.currentTime === 0 && stuckVideo.readyState === 0
+            && playerBufferState.lastReloadAt > 0 && Date.now() - playerBufferState.lastReloadAt < StuckReloadRecoveryWindowMs;
+        if (stuckAfterOurReload && !playerBufferState.loggedStuckReloadRecovery) {
+            playerBufferState.loggedStuckReloadRecovery = true;
+            tasLog('[AD DEBUG] Player from our last reload never started (paused at 0, no data) — recovering instead of treating it as a user pause');
+        }
+        if (wasPaused && !requiredReset && !stuckAfterOurReload) {
             if (playerBufferState.weJustPaused && (Date.now() - playerBufferState.weJustPaused) < 10000) {
                 try { player.play()?.catch?.(() => {}); } catch {}
             } else {
@@ -3783,6 +3820,7 @@
                 observedVideo = null;
                 playedVideo = null;
                 playerBufferState.lastReloadAt = Date.now();
+                playerBufferState.loggedStuckReloadRecovery = false;
                 playerBufferState.lastReloadChannel = getPlaybackChannelName(current) || null;
                 playerBufferState.adStallStartAt = 0;
                 playerBufferState.weJustPaused = Date.now();
@@ -4078,7 +4116,7 @@
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.55',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.56',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -4647,7 +4685,7 @@
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('vaft', '68.5.55');
+        initializeTASControls('vaft', '68.5.56');
         if (document.getElementById('seventv-extension')) {
             tasLog('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }
