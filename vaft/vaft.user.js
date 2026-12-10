@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (vaft)
 // @namespace    https://github.com/ryanbr/TwitchAdSolutions
-// @version      68.5.56
+// @version      68.5.57
 // @description  Multiple solutions for blocking Twitch ads (vaft)
 // @updateURL    https://github.com/xBandaku/TwitchAdSolutions/raw/master/vaft/vaft.user.js
 // @downloadURL  https://github.com/xBandaku/TwitchAdSolutions/raw/master/vaft/vaft.user.js
@@ -48,7 +48,7 @@
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 141;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 142;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'userscript';
     tasLog('[AD DEBUG] TwitchAdSolutions vaft v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
@@ -241,6 +241,7 @@
             LastCommittedBackupPlayerType: null,
             FailedBackupPlayerTypes: new Map(),// Map<playerType, timestamp> — failures expire after 15s for retry
             LoggedBackupAdsByType: null,// lazy-init to Set on first "backup has ads" log
+            LoggedInvalidMediaByType: null,// lazy-init to Set; backup types whose unusable media playlist was logged this break
             CycleRescuedThisBreak: false,
             LoggedCodecMismatchThisBreak: false,
             LoggedCodecUnknownThisBreak: false,
@@ -889,13 +890,27 @@
             status = response.status;
             if (status !== 200) {
                 reportTASRequest(stage, 'http-error', status, startedAt);
+                if (outcome) outcome.result = 'HTTP ' + status;
                 return null;
             }
             reading = true;
             const text = await response.text();
             if (!text.trimStart().startsWith('#EXTM3U') || (media && !text.includes('#EXTINF:'))) {
                 reportTASRequest(stage, 'invalid-response', status, startedAt);
-                if (outcome) outcome.result = 'invalid-response';
+                if (outcome) {
+                    // The shape of the rejected playlist, without URLs or tokens: size, URI lines and tag names (#90).
+                    const lines = text.split(/\r?\n/);
+                    // Only #EXT tag names: any other # line (a comment) could carry a URL or token, so it shows as #?.
+                    const tagNames = [...new Set(lines.filter(line => line.startsWith('#')).map(line => {
+                        const name = line.split(/[:,]/)[0];
+                        return /^#EXT[\w-]{0,40}$/.test(name) ? name : '#?';
+                    }))];
+                    const uriLines = lines.filter(line => line.trim() && !line.startsWith('#')).length;
+                    outcome.result = 'invalid-response';
+                    outcome.shape = text.length + ' bytes, ' + uriLines + ' URI lines, ' + (text.trimStart().startsWith('#EXTM3U')
+                        ? 'tags: ' + (tagNames.slice(0, 14).join(' ') || 'none')
+                        : 'not HLS, starts "' + text.trimStart().slice(0, 16).replace(/[^\w<>!#:. -]/g, '?') + '"');
+                }
                 return null;
             }
             const resolved = resolvePlaylistUrls(text, response.url || url);
@@ -2159,7 +2174,13 @@
                                     }
                                 }
                             } else {
-                                tasLog('[AD DEBUG] No valid backup media playlist for ' + playerType);
+                                // Once per type and reason per break, with the rejected playlist's shape so a field report shows why (#90).
+                                const invalidMediaKey = playerType + ' ' + (mediaOutcome.shape?.replace(/^\d+ bytes, \d+ URI lines, /, '') || mediaOutcome.result || 'request failed');
+                                if (!streamInfo.LoggedInvalidMediaByType) streamInfo.LoggedInvalidMediaByType = new Set();
+                                if (!streamInfo.LoggedInvalidMediaByType.has(invalidMediaKey)) {
+                                    streamInfo.LoggedInvalidMediaByType.add(invalidMediaKey);
+                                    tasLog('[AD DEBUG] No valid backup media playlist for ' + playerType + ' (' + (mediaOutcome.shape || mediaOutcome.result || 'request failed') + ')');
+                                }
                             }
                         } catch (err) {
                             tasLog('[AD DEBUG] Backup stream error for ' + playerType + ': ' + err.message);
@@ -2396,6 +2417,7 @@
                 streamInfo.LoggedCodecMismatchThisBreak = false;
                 streamInfo.LoggedCodecUnknownThisBreak = false;
                 if (streamInfo.LoggedBackupAdsByType) streamInfo.LoggedBackupAdsByType.clear();
+                if (streamInfo.LoggedInvalidMediaByType) streamInfo.LoggedInvalidMediaByType.clear();
                 streamInfo.LoggedContamReorderThisBreak = false;
                 streamInfo.CleanPlaylistCount = 0;
                 resetAdEndTracking(streamInfo);
@@ -4116,7 +4138,7 @@
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.56',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.57',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -4685,7 +4707,7 @@
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('vaft', '68.5.56');
+        initializeTASControls('vaft', '68.5.57');
         if (document.getElementById('seventv-extension')) {
             tasLog('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }

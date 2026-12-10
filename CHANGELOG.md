@@ -1,5 +1,12 @@
 ## Unreleased
 
+## v68.5.57 (2026-12-10)
+
+- VAFT logs why a backup media playlist was rejected: its size, the number of URI lines and its `#EXT` tag names (other `#` lines show as `#?`, so no URLs or tokens), its first 16 characters when it is not HLS, or the HTTP status. `No valid backup media playlist for <type>` now appears once per type and reason per break instead of on every poll. The #90 reporter's backups all returned HTTP 200 media playlists without segments; the old line could not show what those playlists contained.
+- Evidence classification: synthetic edge case (diagnostics only, no playback change). The #90 failure did not reproduce on 2026-12-10: a signed-out probe of all eight backup types on streamerhouse got 14-segment media playlists for each, and a live Chrome run of 68.5.56 on the same channel is noted in the PR.
+- Validation: a new Node test (shape logged once per type and reason per break and again after the break ends, HTTP status, non-HLS bodies, comment lines and URLs kept out of the log, in both VAFT formats) fails against 68.5.56 and passes after the change. The Node suite and lint pass.
+- Versions — VAFT 68.5.57 (internal 142). Other script versions are unchanged.
+
 ## v68.5.56 (2026-12-10)
 
 - VAFT retries backups with signed-in tokens when signed-out tokens give no usable media playlist (#90). In a 68.5.54 field log on Firefox, every backup type returned a token and a master playlist (HTTP 200), then a media playlist with no segments, so no backup was ever found and the break was fully stripped. Once three or more types return a playlist without segments in one search (timeouts and HTTP errors don't count), vaft logs `Signed-out backups returned no usable media playlist` and requests backup tokens signed in for the rest of the stream, as before 68.5.54. `backupTokensSignedOut=false` still turns signed-out tokens off from the start.

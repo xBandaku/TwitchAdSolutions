@@ -1743,6 +1743,58 @@ for (const file of files) {
         assert.equal(flakyStream.stream.SignedInBackupFallback, false, 'HTTP 404 media playlists keep signed-out tokens');
     });
 
+    test('synthetic resilience: ' + file + ' logs why a backup media playlist was rejected, once per type per break (#90)', async () => {
+        let now = 100000;
+        const { context } = harness(file, { Date: class extends Date { static now() { return now; } } });
+        const logs = [];
+        context.console.log = line => logs.push(String(line));
+        context.BackupTokensSignedOut = false;
+        const { url, stream } = registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+        const fixture = backupFixture(context, () => segmentless).realFetch;
+        let media = 'segmentless';
+        let mediaFetches = 0;
+        const realFetch = async input => {
+            if (new URL(String(input)).hostname === 'usher.ttvnw.net') return fixture(input);
+            mediaFetches++;
+            if (media === 'segmentless') return fixture(input);
+            if (media === 'commented') return new Response(segmentless + '#sig=secret-token-value\n');
+            if (media === 'html') return new Response('<!DOCTYPE html><html>blocked</html>');
+            return new Response('', { status: 404 });
+        };
+        const rejected = () => logs.filter(line => line.includes('No valid backup media playlist for'));
+        const poll = async () => {
+            now += context.BackupRetryDelay;
+            const before = mediaFetches;
+            await context.processM3U8(url, markedLive, realFetch);
+            assert.ok(mediaFetches > before, 'the poll searched the backups again');
+        };
+        await poll();
+        const first = rejected();
+        assert.ok(first.length >= 3);
+        assert.match(first[0], /\(\d+ bytes, 0 URI lines, tags: #EXTM3U #EXT-X-TARGETDURATION #EXT-X-MEDIA-SEQUENCE\)$/);
+        assert.ok(first.every(line => !line.includes('fixture.invalid')), 'no URLs in the log');
+        await poll();
+        assert.equal(rejected().length, first.length, 'each type and reason is logged once per break');
+        media = 'missing';
+        await poll();
+        assert.match(rejected().at(-1), /\(HTTP 404\)$/, 'a new reason is logged');
+        media = 'html';
+        await poll();
+        assert.match(rejected().at(-1), /not HLS, starts "<!DOCTYPE html><"\)$/);
+        // The break ends: the next break logs every type again.
+        Object.assign(stream, { CleanPlaylistCount: 2 });
+        await context.processM3U8(url, clean, null);
+        assert.equal(stream.IsShowingAd, false);
+        assert.equal(stream.LoggedInvalidMediaByType.size, 0, 'reset at the end of the break');
+        Object.assign(stream, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+        media = 'commented';
+        const count = rejected().length;
+        await poll();
+        assert.ok(rejected().length > count);
+        assert.match(rejected().at(-1), /tags: #EXTM3U #EXT-X-TARGETDURATION #EXT-X-MEDIA-SEQUENCE #\?\)$/);
+        assert.ok(!logs.some(line => line.includes('secret-token-value')), 'comment lines are not logged');
+    });
+
     test('synthetic resilience: ' + file + ' logs a failed backup search only on polls that searched (#90)', async () => {
         let now = 100000;
         const { context } = harness(file, { Date: class extends Date { static now() { return now; } } });
