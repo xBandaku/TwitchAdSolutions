@@ -1,3 +1,10 @@
+## Unreleased
+
+- VAFT's end-of-break line `Finished blocking ads — stripped N ad segments` now counts the whole break. The counter it read drops to 0 on any poll that strips nothing, so once a clean backup took over for the rest of a break the line said `stripped 0`, even after dozens of all-stripped polls. The same per-break count now decides whether a break counts toward the "0 segments stripped, possible false positive" warning. Reload decisions at the end of a break are unchanged. A break that stripped segments and then ended on a clean backup now logs `The <type> backup covered the end of the break` instead of `No ad segments stripped`.
+- Evidence classification: confirmed live for the trigger. In two 2026-12-09 Chrome runs on streamerhouse (68.5.53), a preroll joined at page load ended with `stripped 0 ad segments` right after `62 all-stripped polls`, and both ended on a backup that `covered the break`. The 150-line log buffer does not show the poll that zeroed the count, so the path is inferred from the code and reproduced with a synthetic test.
+- Validation: a new Node test (a break that strips 2 ad segments and then commits a clean backup, in both VAFT formats) fails against 68.5.54 with `stripped 0` and passes after the change. The Node suite and lint pass.
+- Versions: VAFT 68.5.55 (internal 140). Other script versions are unchanged.
+
 ## v68.5.54 (2026-12-09)
 
 - VAFT requests backup stream tokens as a signed-out viewer by default: no `Authorization`, `Client-Integrity` or `Client-Session-Id` header, and a separate random device ID. Upstream found that signed in, every backup carried the account's own ad break; signed out, a full-quality backup was clean at once on both of its test breaks (ryanbr 68.5.124 and 68.5.126, ryanbr#370). The page's own stream stays signed in. Twitch can still link the requests by IP, and a signed-in page asking for signed-out tokens may stand out; set `twitchAdSolutions_backupTokensSignedOut` to `false` to go back. This is aimed at #90, where every backup type carried ads.
