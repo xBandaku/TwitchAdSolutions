@@ -5,6 +5,9 @@
 - VAFT logs `No ad-free backup stream found` only on polls that actually searched. Between retries (3 s) every playlist poll logged it again; the #90 log had about 50 copies in 2.3 seconds, which pushed earlier lines out of the 150-line bug report buffer.
 - Evidence classification: the three symptoms are from a user's field log on #90 (VAFT 68.5.54, Firefox); the cause of the empty media playlists is not confirmed, and none of the fixes is confirmed live. These are preventive hardening until a capture or live run backs them.
 - Validation: 6 new Node tests (signed-in retry, one failure log per search, recovery of a never-started reloaded player, in both VAFT formats) fail against 68.5.55 and pass after the change. The Node suite and lint pass.
+- New VAFT test: a break that strips ad segments and then ends on a clean backup still gets its hard reload at the end of the break. The counter the reload decision reads, `NumStrippedAdSegments`, drops to 0 once the clean backup takes over, so these breaks go through the no-strip branch, which hard-reloads because a backup was committed. The test covers a backup type that turns clean, the same break with `ReloadPlayerAfterAd` off, and a cycle rescue onto a different clean type. The last two show that the setting and the `Cycle rescue handled the break cleanly` skip have no effect on these breaks. That reload flushes mixed backup and native media, so the behaviour stays as it is.
+- Evidence classification: synthetic edge case. Repository-only change; no live or captured break was checked.
+- Validation: the 6 new tests (3 cases in both VAFT formats) pass on master. With the reload decision switched to the per-break count, the `ReloadPlayerAfterAd` off and cycle-rescue cases fail with `PauseResumePlayer`. The Node suite and lint pass.
 - Versions — VAFT 68.5.56 (internal 141). Other script versions are unchanged.
 
 ## v68.5.55 (2026-12-10)
