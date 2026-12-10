@@ -900,7 +900,11 @@
                 if (outcome) {
                     // The shape of the rejected playlist, without URLs or tokens: size, URI lines and tag names (#90).
                     const lines = text.split(/\r?\n/);
-                    const tagNames = [...new Set(lines.filter(line => line.startsWith('#')).map(line => line.split(/[:,]/)[0]))];
+                    // Only #EXT tag names: any other # line (a comment) could carry a URL or token, so it shows as #?.
+                    const tagNames = [...new Set(lines.filter(line => line.startsWith('#')).map(line => {
+                        const name = line.split(/[:,]/)[0];
+                        return /^#EXT[\w-]{0,40}$/.test(name) ? name : '#?';
+                    }))];
                     const uriLines = lines.filter(line => line.trim() && !line.startsWith('#')).length;
                     outcome.result = 'invalid-response';
                     outcome.shape = text.length + ' bytes, ' + uriLines + ' URI lines, ' + (text.trimStart().startsWith('#EXTM3U')
@@ -2170,10 +2174,11 @@
                                     }
                                 }
                             } else {
-                                // Once per type per break, with the rejected playlist's shape so a field report shows why (#90).
+                                // Once per type and reason per break, with the rejected playlist's shape so a field report shows why (#90).
+                                const invalidMediaKey = playerType + ' ' + (mediaOutcome.shape?.replace(/^\d+ bytes, \d+ URI lines, /, '') || mediaOutcome.result || 'request failed');
                                 if (!streamInfo.LoggedInvalidMediaByType) streamInfo.LoggedInvalidMediaByType = new Set();
-                                if (!streamInfo.LoggedInvalidMediaByType.has(playerType)) {
-                                    streamInfo.LoggedInvalidMediaByType.add(playerType);
+                                if (!streamInfo.LoggedInvalidMediaByType.has(invalidMediaKey)) {
+                                    streamInfo.LoggedInvalidMediaByType.add(invalidMediaKey);
                                     tasLog('[AD DEBUG] No valid backup media playlist for ' + playerType + ' (' + (mediaOutcome.shape || mediaOutcome.result || 'request failed') + ')');
                                 }
                             }

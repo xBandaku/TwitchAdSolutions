@@ -1,8 +1,8 @@
 ## Unreleased
 
-- VAFT logs why a backup media playlist was rejected: its size, the number of URI lines and its tag names (no URLs or tokens), or the HTTP status. `No valid backup media playlist for <type>` now appears once per type per break instead of on every poll. The #90 reporter's backups all returned HTTP 200 media playlists without segments; the old line could not show what those playlists contained.
+- VAFT logs why a backup media playlist was rejected: its size, the number of URI lines and its `#EXT` tag names (other `#` lines show as `#?`, so no URLs or tokens), its first 16 characters when it is not HLS, or the HTTP status. `No valid backup media playlist for <type>` now appears once per type and reason per break instead of on every poll. The #90 reporter's backups all returned HTTP 200 media playlists without segments; the old line could not show what those playlists contained.
 - Evidence classification: synthetic edge case (diagnostics only, no playback change). The #90 failure did not reproduce on 2026-12-10: a signed-out probe of all eight backup types on streamerhouse got 14-segment media playlists for each, and a live Chrome run of 68.5.56 on the same channel is noted in the PR.
-- Validation: a new Node test (shape logged once per type per break, HTTP status for failed requests, no URLs in the log, in both VAFT formats) fails against 68.5.56 and passes after the change. The Node suite and lint pass.
+- Validation: a new Node test (shape logged once per type and reason per break and again after the break ends, HTTP status, non-HLS bodies, comment lines and URLs kept out of the log, in both VAFT formats) fails against 68.5.56 and passes after the change. The Node suite and lint pass.
 - Versions — VAFT 68.5.57 (internal 142). Other script versions are unchanged.
 
 ## v68.5.56 (2026-12-10)
