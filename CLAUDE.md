@@ -135,12 +135,12 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 | Script | `@version` | Internal |
 |---|---|---|
-| vaft | 68.5.55 | 140 |
+| vaft | 68.5.56 | 141 |
 | video-swap-new | 1.102 | 70 |
 | strip | 1.16 | 33 |
 | Brave helper | 1.3.8 | 12 |
 
-*(Versions on `master`, including unreleased v68.5.54.)*
+*(Versions on `master`, released as v68.5.56.)*
 
 ### Naming per script
 
@@ -241,7 +241,11 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 ## Current state (2026-12-10)
 
-**v68.5.55** (PR 96)
+**v68.5.56 (2026-12-10, PRs 98–100, issue 90)** — latest release; v68.5.55 was folded into it
+- vaft retries backups with signed-in tokens when 3+ types return HTTP 200 media playlists without segments in one search (`SignedInBackupFallback`, timeouts and HTTP errors don't count); recovers a paused player at 0 with `readyState 0` within 2 min of its own reload (`StuckReloadRecoveryWindowMs`) instead of treating it as a user pause; logs `No ad-free backup stream found` only on polls that searched. Synthetic only, from a #90 field log; not confirmed live.
+- PRs 98 and 100 add tests only (stripped break ending on a clean backup still hard-reloads; upstream frozen-playback, exact-URL and fake-clock tests).
+
+**v68.5.55** (PR 96, not released separately)
 - vaft's end-of-break log counts segments stripped over the whole break (`StrippedAdSegmentsThisBreak`). Reload decisions still use `NumStrippedAdSegments`, which drops to 0 on any poll that strips nothing. A stripped break that ends on a clean backup still hard-reloads through the no-strip branch (committed backup), so `ReloadPlayerAfterAd` and the cycle-rescue skip have no effect there. Kept on purpose and pinned by a test (2026-12-10).
 - Page-load black screen: visible-tab live runs on 2026-12-10 showed it comes from every backup type carrying ads. The "black after a clean backup" report was a hidden tab. Documented in `issues.md`, no code change.
 
@@ -272,7 +276,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 - 💭 Suggested, not done: branch protection "include administrators" (owner's setting).
 
 **Open**
-- Issue #90: screen blackout during ads, failing to find a clean stream. Partly addressed in v68.5.53; a break joined at page load stays black while every backup type carries ads.
+- Issue #90: screen blackout during ads, failing to find a clean stream. Partly addressed in v68.5.53 and v68.5.56 (asked the reporter on 2026-12-10 to test `backupTokensSignedOut=false` to confirm whether signed-out tokens cause empty backup media playlists); a break joined at page load stays black while every backup type carries ads.
 - Known issues (`issues.md`): streams sometimes appear offline during ads (cause unknown); long black screen on reload; vaft freezing/desync during ads; no m.twitch.tv support.
 
 ---
