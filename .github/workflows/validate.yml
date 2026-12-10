@@ -137,7 +137,15 @@ jobs:
         node-version: '24'
         cache: npm
     - run: npm ci --ignore-scripts
+    # Browser builds are fixed per Playwright version, so the lockfile hash is
+    # enough to key them. System packages still come from apt every run.
+    - name: Cache Playwright browsers
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ hashFiles('package-lock.json') }}
     - name: Install browser and system dependencies
+      timeout-minutes: 15
       run: bash .github/scripts/install-browsers.sh ${{ matrix.browser }}
     - name: Run offline Twitch fixtures
       run: npm run test:browser -- --project=${{ matrix.browser }}

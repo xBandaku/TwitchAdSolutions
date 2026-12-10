@@ -24,4 +24,6 @@ until timeout --kill-after=30s 5m npx playwright install-deps "$@"; do
   attempt=$((attempt + 1))
 done
 
-npx playwright install "$@"
+# The tests run headless only, so the full Chrome build is never launched.
+# On a cache hit (validate.yml) this only checks the existing folders.
+timeout --kill-after=30s 5m npx playwright install --only-shell "$@"
