@@ -763,6 +763,20 @@ for (const file of files) {
         assert.ok(!unstampedPlaylist.includes('cached-live.ts'), 'an unstamped cache must not be replayed');
     });
 
+    test('synthetic resilience: ' + file + ' replays recovery segments up to exactly the cache lifetime on a fake clock', async () => {
+        for (const [age, replayed] of [[30000, true], [30001, false]]) {
+            const now = 100000;
+            const { context } = harness(file, { Date: class extends Date { static now() { return now; } } });
+            const { url, stream } = registerStream(context, {
+                RecoverySegments: [staleCachedSegment], RecoveryM3U8: staleCachedM3U8, RecoveryStartSeq: 100,
+                RecoverySegmentsAt: now - age
+            });
+            const playlist = await pollAllStripped(context, url);
+            assert.equal(playlist.includes('cached-live.ts'), replayed, 'age ' + age);
+            assert.equal(stream.RecoverySegments.length, replayed ? 1 : 0, 'age ' + age);
+        }
+    });
+
     test('synthetic resilience: ' + file + ' preserves post-ad actions for backups, stripping and cycle rescue', async () => {
         for (const [values, expected] of [
             [{}, null],
@@ -1566,6 +1580,25 @@ for (const file of files) {
         }
     });
 
+    test('synthetic resilience: ' + file + ' replaces a kept ad-laden backup session at exactly its ad age limit on a fake clock', async () => {
+        let now = 100000;
+        const { context } = harness(file, { Date: class extends Date { static now() { return now; } } });
+        const { url, stream } = registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+        const { tokens, realFetch } = backupFixture(context, () => markedLive);
+        await context.processM3U8(url, markedLive, realFetch);
+        const active = stream.ActiveBackupPlayerType;
+        const since = stream.BackupSessionAdSince[active];
+        assert.equal(since, 100000);
+        const kept = tokens.length;
+        now = since + context.BackupSessionMaxAdAgeMs - 1;
+        await context.processM3U8(url, markedLive, realFetch);
+        assert.equal(tokens.length, kept, 'one millisecond short of the limit keeps the session');
+        now = since + context.BackupSessionMaxAdAgeMs;
+        await context.processM3U8(url, markedLive, realFetch);
+        assert.ok(tokens.length > kept, 'the session is replaced at the limit');
+        assert.equal(stream.ActiveBackupPlayerType, active);
+    });
+
     test('synthetic resilience: ' + file + ' logs the all-ad-laden last resort once per break (#90)', async () => {
         let now = 100000;
         const { context } = harness(file, { Date: class extends Date { static now() { return now; } } });
@@ -1708,5 +1741,129 @@ for (const file of files) {
             }
             assert.deepEqual(quietKinds, [], hooked);
         }
+    });
+}
+
+// Frozen-playback shapes from upstream PRs 346, 349 and 354 (ryanbr), run against this fork's own
+// monitor. Upstream answers some of them with a seek or decoder nudge; the fork reloads instead, and
+// these tests pin which path each shape takes here.
+const bufferedRanges = list => ({ length: list.length, start: i => list[i][0], end: i => list[i][1] });
+
+function frozenHarness(file, video, inAdBreak = true) {
+    const h = monitorHarness(file);
+    h.logs = [];
+    h.context.console.log = line => h.logs.push(String(line));
+    h.context.playerBufferState.inAdBreak = inAdBreak;
+    Object.assign(h.current.player.video, video);
+    return h;
+}
+
+for (const file of files) {
+    // Upstream 346 field shape: 360p backup frozen at readyState 1 just before a 26s hole.
+    const gapShape = { currentTime: 100.1, readyState: 1, buffered: bufferedRanges([[90, 100.5], [126.47, 150]]) };
+
+    test('synthetic resilience: ' + file + ' in a break, seeks a playhead frozen before a buffer gap to the next range (upstream #346)', () => {
+        const h = frozenHarness(file, gapShape);
+        h.advance(1800);
+        assert.equal(h.current.player.video.currentTime, 100.1, 'not before three frozen ticks');
+        h.advance(600);
+        assert.ok(Math.abs(h.current.player.video.currentTime - 126.52) < 1e-9, String(h.current.player.video.currentTime));
+        assert.deepEqual(h.logs.filter(line => line.includes('buffer-gap seek')), ['[AD DEBUG] In-ad buffer-gap seek: 100.1s to 126.5s']);
+        Object.assign(h.current.player.video, { readyState: 4 });
+        for (let tick = 0; tick < 50; tick++) {
+            h.current.player.video.currentTime += 0.6;
+            h.advance(600);
+        }
+        assert.equal(h.reloads.length, 0, 'playback that resumes after the seek is kept');
+    });
+
+    test('synthetic resilience: ' + file + ' reloads when playback stays frozen after the gap seek (upstream #346)', () => {
+        const h = frozenHarness(file, gapShape);
+        h.advance(2400);
+        assert.ok(Math.abs(h.current.player.video.currentTime - 126.52) < 1e-9);
+        h.advance(7800);
+        assert.equal(h.reloads.length, 0, 'about 23s is buffered ahead, so the long watchdog applies');
+        h.advance(1200);
+        assert.equal(h.reloads.length, 1);
+        assert.equal(h.reloads[0].isNewMediaPlayerInstance, true);
+        h.context.doTwitchPlayerTask.recovery.cancel();
+    });
+
+    test('synthetic resilience: ' + file + ' in-ad gap seek stays off without a separate range ahead (upstream #346)', () => {
+        const cases = {
+            'readyState 3': { readyState: 3 },
+            'readyState 4': { readyState: 4 },
+            paused: { paused: true },
+            ended: { ended: true },
+            'only the range behind': { buffered: bufferedRanges([[90, 100.4]]) },
+            'next range overlaps': { buffered: bufferedRanges([[90, 100.5], [100.3, 110]]) },
+            'nothing buffered': { buffered: bufferedRanges([]) }
+        };
+        for (const [name, overrides] of Object.entries(cases)) {
+            const h = frozenHarness(file, { ...gapShape, ...overrides });
+            h.advance(6000);
+            assert.equal(h.current.player.video.currentTime, 100.1, name);
+            assert.equal(h.logs.filter(line => line.includes('buffer-gap seek')).length, 0, name);
+            h.context.doTwitchPlayerTask.recovery?.cancel();
+        }
+    });
+
+    test('synthetic resilience: ' + file + ' reloads within seconds when the only buffered range is ahead of the playhead (upstream #346 seeks)', () => {
+        const h = frozenHarness(file, { ...gapShape, buffered: bufferedRanges([[126, 150]]) });
+        h.advance(3000);
+        assert.equal(h.reloads.length, 0);
+        h.advance(1800);
+        assert.equal(h.reloads.length, 1, 'no data at the playhead takes the three-second watchdog');
+        assert.equal(h.current.player.video.currentTime, 100.1, 'a single range is never gap-seeked');
+        h.context.doTwitchPlayerTask.recovery.cancel();
+    });
+
+    // Upstream 349 field shape: playhead frozen inside one range with 22.8s ahead at readyState 1.
+    const insideShape = { currentTime: 380.4, readyState: 1, buffered: bufferedRanges([[352, 403.2]]) };
+
+    for (const inAdBreak of [true, false]) {
+        test('synthetic resilience: ' + file + ' reloads a playhead frozen inside buffered data ' + (inAdBreak ? 'during' : 'after') + ' a break, without seeking (upstream #349 nudges)', () => {
+            const h = frozenHarness(file, insideShape, true);
+            if (!inAdBreak) {
+                h.advance(600);
+                h.context.playerBufferState.inAdBreak = false;
+            }
+            h.advance(7800);
+            assert.equal(h.reloads.length, 0, 'buffered data ahead takes the long watchdog');
+            h.advance(1800);
+            assert.equal(h.reloads.length, 1);
+            assert.equal(h.reloads[0].isNewMediaPlayerInstance, true);
+            assert.equal(h.logs.filter(line => line.includes('buffer-gap seek')).length, 0, 'never seeks within the playhead\'s own range');
+            h.context.doTwitchPlayerTask.recovery.cancel();
+        });
+    }
+
+    // Upstream 354: a delayed recovery must not act on a player that changed under it.
+    test('synthetic resilience: ' + file + ' a post-break freeze running into a break where every backup has ads does not reload (upstream #354)', () => {
+        const h = frozenHarness(file, insideShape, true);
+        h.advance(600);
+        h.context.playerBufferState.inAdBreak = false;
+        h.advance(4800);
+        Object.assign(h.context.playerBufferState, { inAdBreak: true, allBackupsAdLaden: true });
+        h.advance(30000);
+        assert.equal(h.reloads.length, 0);
+    });
+
+    test('synthetic resilience: ' + file + ' a frozen in-break player replaced without a reload is not reloaded until it plays (upstream #354)', () => {
+        const h = frozenHarness(file, insideShape);
+        h.advance(4800);
+        const replacement = { ...h.current.player.video, currentTime: 0, buffered: bufferedRanges([]) };
+        h.current.player.video = replacement;
+        h.current.player.getHTMLVideoElement = () => replacement;
+        h.advance(30000);
+        assert.equal(h.reloads.length, 0);
+    });
+
+    test('synthetic resilience: ' + file + ' a frozen player that ends before the watchdog fires is not reloaded (upstream #354)', () => {
+        const h = frozenHarness(file, gapShape);
+        h.advance(2400);
+        h.current.player.video.ended = true;
+        h.advance(30000);
+        assert.equal(h.reloads.length, 0);
     });
 }

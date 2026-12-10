@@ -4,7 +4,7 @@
 > Reviewed **December 6, 2026** against upstream `master` at `1a525f6`.
 
 > [!NOTE]
-> The code ports and the three midroll replay captures listed here shipped in **v68.5.51** (see [CHANGELOG](../CHANGELOG.md)). The assertion and frozen-playback diagnostics ideas under [Tests and diagnostics](#tests-and-diagnostics-worth-adapting) were not tracked to a release. This file is kept as the research record.
+> The code ports and the three midroll replay captures listed here shipped in **v68.5.51** (see [CHANGELOG](../CHANGELOG.md)). The exact-URL, fake-clock and frozen-playback test ideas under [Tests and diagnostics](#tests-and-diagnostics-worth-adapting) were ported as tests after v68.5.55 (see the Unreleased CHANGELOG section); upstream's gap seek and decoder nudge code and its PR 364 log lines were not. This file is kept as the research record.
 
 ## Contents
 

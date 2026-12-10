@@ -150,8 +150,8 @@ for (const file of mainFiles.filter(file => file.startsWith('vaft'))) {
         } });
         context.hookWorkerFetch();
         const result = await (await context.fetch('https://usher.ttvnw.net/api/v2/channel/hls/fixture.m3u8')).text();
-        assert.ok(result.includes('https://cdn.invalid/redirected/video/index.m3u8'), 'wrong redirected video base');
-        assert.ok(result.includes('URI="https://cdn.invalid/redirected/audio/index.m3u8"'), 'unresolved audio group');
+        assert.equal(result, '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="audio",URI="https://cdn.invalid/redirected/audio/index.m3u8"\n'
+            + '#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=1280x720,CODECS="avc1.4d4028"\nhttps://cdn.invalid/redirected/video/index.m3u8\n');
     });
 
     test('synthetic resilience: drift stops on the original element after replacement in ' + file, () => {
@@ -186,7 +186,7 @@ for (const file of mainFiles) {
         };
         context.hookWorkerFetch();
         const result = await context.fetch(url);
-        assert.match(processorInput, /https:\/\/cdn\.invalid\/redirected\/segment\.ts/);
+        assert.equal(processorInput, '#EXTM3U\n#EXTINF:2,live\nhttps://cdn.invalid/redirected/segment.ts\n');
         assert.equal(result, response);
         assert.equal(result.headers.get('x-fallback'), 'preserved');
         assert.equal(await result.text(), playlist);
