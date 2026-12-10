@@ -135,12 +135,12 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 | Script | `@version` | Internal |
 |---|---|---|
-| vaft | 68.5.56 | 141 |
+| vaft | 68.5.57 | 142 |
 | video-swap-new | 1.102 | 70 |
 | strip | 1.16 | 33 |
 | Brave helper | 1.3.8 | 12 |
 
-*(Versions on `master`, released as v68.5.56.)*
+*(Versions on `master`, released as v68.5.57.)*
 
 ### Naming per script
 
@@ -242,7 +242,10 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 ## Current state (2026-12-10)
 
-**v68.5.56 (2026-12-10, PRs 98–100, issue 90)** — latest release; v68.5.55 was folded into it
+**v68.5.57 (2026-12-10, PR 103, issue 90)** — latest release
+- vaft logs why a backup media playlist was rejected (size, URI lines, `#EXT` tag names, a non-HLS prefix or the HTTP status), once per type and shape per break. Diagnostics only: the #90 segmentless backup playlists did not reproduce on 2026-12-10 (signed-out probe of all 8 types on streamerhouse got full playlists; a live Chrome run of 68.5.56 recovered cleanly from an all-ad-laden break).
+
+**v68.5.56 (2026-12-10, PRs 98–100, issue 90)** — v68.5.55 was folded into it
 - vaft retries backups with signed-in tokens when 3+ types return HTTP 200 media playlists without segments in one search (`SignedInBackupFallback`, timeouts and HTTP errors don't count); recovers a paused player at 0 with `readyState 0` within 2 min of its own reload (`StuckReloadRecoveryWindowMs`) instead of treating it as a user pause; logs `No ad-free backup stream found` only on polls that searched. Synthetic only, from a #90 field log; not confirmed live.
 - PRs 98 and 100 add tests only (stripped break ending on a clean backup still hard-reloads; upstream frozen-playback, exact-URL and fake-clock tests).
 
