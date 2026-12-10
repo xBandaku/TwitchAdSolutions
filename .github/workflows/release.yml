@@ -57,6 +57,7 @@ jobs:
       run: npm test
 
     - name: Install browser dependencies
+      timeout-minutes: 15
       run: bash .github/scripts/install-browsers.sh
 
     - name: Run browser recovery and worker tests

@@ -234,6 +234,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 - 🔗 **Synced pairs:** editing one file of a pair without the other fails `npm test`. Adding or removing a shipped script means updating `tests/scripts.js` (lint, packaging and sync tests all read it).
 - 🐍 **Python:** `test:package` fails on hosts that only have the Windows Store `python` alias.
 - 🚀 **Release:** `workflow_dispatch` on `release.yml`, with `dry_run` defaulting to true. Jobs: `build` (read-only, runs all checks) → `publish` (write, skipped on dry run) → `announce`. Actions are pinned to commit SHAs. It reads the version from `vaft/vaft.user.js` (`x.y.z` only) and the notes from the matching or `Unreleased` CHANGELOG section.
+- 🧪 **CI browsers:** `install-browsers.sh` installs apt deps every run (can't be cached cleanly) and only the Chromium headless shell. validate.yml caches `~/.cache/ms-playwright` per browser on the lockfile hash; release.yml deliberately uses no cache. Install steps have a 15-minute step timeout.
 - 👻 **Hidden pages:** Playwright can't test them (it reports pages as visible). Use `live:background`, which drives Chrome over CDP. Chrome counts a fully covered window as hidden and opens automatic PiP when a playing tab is hidden; `--no-auto-pip` is best effort.
 - 🧨 **Mixed sources:** Twitch's player reacts badly to mixed m3u8 sources (freezes, repeats, desync). Many recovery paths exist only to undo that. **Change timing constants with care.**
 
