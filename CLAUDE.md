@@ -267,7 +267,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 **Open**
 - Issue #90: screen blackout during ads, failing to find a clean stream (vaft 68.5.52, Firefox, Violentmonkey; reporter also tried video-swap-new).
 - Known issues (`issues.md`): streams sometimes appear offline during ads (cause unknown); long black screen on reload; vaft freezing/desync during ads; no m.twitch.tv support.
-- No open PRs.
+- Open PR #96: vaft 68.5.55, count stripped ad segments over the whole break.
 
 ---
 

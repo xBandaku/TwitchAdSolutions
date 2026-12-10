@@ -35,8 +35,7 @@
    The optional native-module build tools are not required by this repository.
 4. Install Python 3 using the [official Windows downloads](https://www.python.org/downloads/windows/).
    Follow the installer's instructions to install a Python runtime and make `python` available on PATH.
-   > [!WARNING]
-   > Installing only a launcher or install manager is not enough: `python --version` must print a Python 3 version.
+   ⚠️ **Installing only a launcher or install manager is not enough:** `python --version` must print a Python 3 version.
 5. Close any existing terminals. Open **Windows PowerShell** from Start.
 
 > [!TIP]

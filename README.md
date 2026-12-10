@@ -56,10 +56,10 @@ See [troubleshooting](issues.md) for userscript permissions.
    userResourcesLocation https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/vaft-ublock-origin.js
    ```
 
-   > [!TIP]
-   > If you already use custom resources, append the URL separated by a space. See uBlock Origin's [advanced settings](https://github.com/gorhill/uBlock/wiki/Advanced-settings#userresourceslocation).
-
 4. Disable and re-enable uBlock Origin (or restart your browser), then reload Twitch.
+
+> [!TIP]
+> If you already use custom resources, append the URL in step 3 separated by a space. See uBlock Origin's [advanced settings](https://github.com/gorhill/uBlock/wiki/Advanced-settings#userresourceslocation).
 
 **To uninstall:** remove the filter and this resource URL. Set `userResourcesLocation` back to `unset` only if no other custom resources remain.
 

@@ -4,7 +4,8 @@
 
 ## 🧪 Evidence classification
 
-<!-- Keep one: -->
+Tick exactly one:
+
 - [ ] `confirmed live`
 - [ ] `reproduced from a captured response`
 - [ ] `synthetic edge case`
