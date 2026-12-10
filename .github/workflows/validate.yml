@@ -98,7 +98,7 @@ jobs:
         cache: npm
     - run: npm ci --ignore-scripts
     - name: Install browser and system dependencies
-      run: npx playwright install --with-deps ${{ matrix.browser }}
+      run: bash .github/scripts/install-browsers.sh ${{ matrix.browser }}
     - name: Run offline Twitch fixtures
       run: npm run test:browser -- --project=${{ matrix.browser }}
     - name: Upload browser reports and failure traces
