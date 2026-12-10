@@ -160,4 +160,4 @@ localStorage.setItem('twitchAdSolutions_hideAdOverlay', 'true');
 ```
 
 > [!IMPORTANT]
-> Refresh the page after changing settings. The full settings table is in the [README](README.md#advanced-settings).
+> Refresh the page after changing settings. The full settings table is in the [README](README.md#settings).

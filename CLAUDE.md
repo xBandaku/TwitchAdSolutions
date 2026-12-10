@@ -33,7 +33,7 @@
 | Area | Details |
 |---|---|
 | **Shipped code** | Plain browser JavaScript (ES2022). No build step, no bundler. Each script ships exactly as committed; install/update URLs point at `raw/master`. |
-| **Dev tooling only** | Node 22/24, npm, ESLint 10 (+ `eslint-suppressions.json` baseline), Playwright 1.64 (Chromium/Firefox/WebKit), acorn (AST checks), Python 3 (Discord notify script + `test:package`). |
+| **Dev tooling only** | Node 22/24, npm, ESLint 10 (+ `eslint-suppressions.json` baseline), Playwright 1.65 (Chromium/Firefox/WebKit), acorn (AST checks), Python 3 (Discord notify script + `test:package`). |
 
 ---
 
@@ -98,13 +98,14 @@ npm run test:package              # writes release-artifact/ + SHA256SUMS (needs
 
 ```bash
 npm run capture:playlist -- <channel> <out.json> [playerType] [v1|v2]
-npm run live:background  -- <channel> [--hide tab|minimize|none] [--no-auto-pip]   # live hidden-tab ad-break run, see README
+npm run live:background  -- <channel> [--hide tab|minimize|none] [--no-auto-pip] [--skip-breaks n]   # live hidden-tab ad-break run, see README
 npm run test:regression  -- <before-ref> <test-name-pattern> <expected-error>
 npm run benchmark
 ```
 
 > 💡 **Tips**
 > - `TWITCH_TEST_SCRIPT_REF=<ref>` makes the tests read the scripts from a git ref.
+> - Good live ad-test channel: **streamerhouse** (runs ads regularly).
 > - To try a change in a browser, install the edited `.user.js` in a userscript manager and look for `[AD DEBUG] TwitchAdSolutions vaft v<N> loading` in the console.
 
 ---
@@ -118,7 +119,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 - **Where state goes:** declare it in `declareOptions()` (also serialized) or in the inline blob template literal.
 - **Passing window values in:** assign them after `declareOptions(self)`, e.g. `ReloadPlayerAfterAd = ${ReloadPlayerAfterAd};`.
 - **Failure mode:** hoisting a regex or touching an outer variable from these functions throws `ReferenceError` **only at runtime inside the worker** (v68.5.42 fixed one in video-swap-new's `gqlRequest`).
-- `createStreamInfo()` declares every StreamInfo field up front (70 in vaft, 31 in video-swap-new).
+- `createStreamInfo()` declares every StreamInfo field up front (71 in vaft, 31 in video-swap-new).
 
 ---
 
@@ -134,12 +135,12 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 | Script | `@version` | Internal |
 |---|---|---|
-| vaft | 68.5.52 | 137 |
-| video-swap-new | 1.101 | 69 |
-| strip | 1.15 | 32 |
+| vaft | 68.5.54 | 139 |
+| video-swap-new | 1.102 | 70 |
+| strip | 1.16 | 33 |
 | Brave helper | 1.3.8 | 12 |
 
-*(Versions on `master` as of v68.5.52.)*
+*(Versions on `master`, including unreleased v68.5.54.)*
 
 ### Naming per script
 
@@ -160,11 +161,11 @@ These functions are serialized with `.toString()` into the worker blob and **can
 ### Settings
 - `localStorage` keys are `twitchAdSolutions_<name>`, read once at init and injected into the worker.
 - User-facing keys are in README (its table lists only some keys).
-- **vaft-only toggles:** `backupSwapFirst`, `preferLowQualityBackup`, `fastAutoplayFirstTry`, `recoverFromSilentMute`, `disableAdSpoofing` (default `'true'` = spoofing off), `disablePostBreakWedge`, `pageRefreshFallback`, `iosSoftReload` (default on), `alignBackupSequence`, `keepBackupSessions`, `untrackedReload`, `unhookedPageReload`, `disableReloadCap`, `driftCorrectionRate` (1.1).
+- **vaft-only toggles:** `backupSwapFirst`, `preferLowQualityBackup`, `fastAutoplayFirstTry`, `recoverFromSilentMute`, `disableAdSpoofing` (default `'true'` = spoofing off), `disablePostBreakWedge`, `pageRefreshFallback`, `iosSoftReload` (default on), `alignBackupSequence`, `keepBackupSessions`, `backupTokensSignedOut`, `liveMarkerBreakEnd`, `untrackedReload`, `unhookedPageReload`, `disableReloadCap`, `driftCorrectionRate` (1.1).
 - `earlyReloadPollThreshold` defaults to **3** in vaft and **5** in video-swap-new.
 
 ### Backup player types
-- **vaft:** `embed`, `site`, `popout`, `mobile_web`
+- **vaft:** `site`, `site-IOS` (site token on platform ios, usher `player_type=site`), `channel_home_live`, `dashboard`, `popout`, `mobile_web`, `embed`. Backup tokens are requested signed out by default (`backupTokensSignedOut`).
 - **video-swap-new:** `embed`, `popout`, `mobile_web`
 - `autoplay` (360p) is only a last-resort / fast-path backup in vaft and is **never pinned**.
 
@@ -240,19 +241,22 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 ## Current state (2026-12-09)
 
-**Latest release: v68.5.52 (2026-12-06)**
-- vaft exposes four recovery options (`alignBackupSequence`, `keepBackupSessions`, `untrackedReload`, `unhookedPageReload`) under *Advanced recovery settings* in the settings dialog.
-- vaft and video-swap-new settings dialogs get a collapsible *Recent playback improvements* summary.
-- CodeQL moved to Advanced setup (`.github/workflows/codeql.yml`), excluding `**/*-ublock-origin.js` so the uBlock line-1 header no longer raises syntax warnings.
-- After the release, PR 87 trimmed README.
+**Unreleased: v68.5.54** (after PR 91)
+- vaft ports signed-out backup tokens, `site-IOS` / `channel_home_live` / `dashboard` backups and the live-marker break end from ryanbr and Helli24.
+- All three scripts keep Auto quality across reloads.
+- Evidence: upstream field evidence only.
+
+**Latest release: v68.5.53 (2026-12-09, PR 91, issue 90)**
+- While every backup type carries ads, vaft no longer hard-reloads a frozen ad backup mid-break, and logs the last-resort fallback once per break. **Confirmed live** on streamerhouse.
+- `live:background` gained `--skip-breaks`.
+- Follow-ups: the end-of-break log says `stripped 0` after all-stripped polls; breaks joined at page load stay black after a clean backup appears.
 
 **Recent history**
 
 | Version | Summary |
 |---|---|
-| v68.5.51 (2026-12-06) | Media requests stay playable if playlist rewriting fails; header values and settings escaped in generated workers; video-swap-new matches backup renditions by exact URL with an 8 s optional-request deadline; bodyless responses preserved; strip banner reconnects after player rebuilds; stray `//` line removed from the vaft uBlock scriptlet; **148 captured playlist polls** added across three midroll replays. |
-| v68.5.50 (2026-12-05) | See CHANGELOG. |
-| v68.5.49 (2026-11-26) | vaft skips the post-break video-wedge check while hidden with no PiP window. Preventive fix excluding `twitch-trigger` and `twitch-maf-ad` from vaft and video-swap-new ad detection (no capture exercises the risky `CLASS`-before-`ID` order). |
+| v68.5.50–52 (2026-12-05/06) | Ad-signifier metadata fix, upstream playback hardening (incl. 148 captured playlist polls), recovery options in the settings panel, CodeQL advanced setup. |
+| v68.5.49 (2026-11-26) | vaft skips the post-break video-wedge check while hidden with no PiP window. |
 | v68.5.48 (PR 76, issue 74) | vaft defers player reloads and pause/play while hidden; confirmed live that 68.5.47 still stalled via auto-PiP pause/play. |
 | v68.5.47 (issue 74) | Hidden-tab reloads keep the playing player (soft, token refreshed); position-jump drift check subtracts elapsed time. |
 | v68.5.46 (PR 73) | vaft adds `[AD DEBUG]` console lines to the bug report. |
@@ -260,12 +264,13 @@ These functions are serialized with `.toString()` into the worker blob and **can
 | v68.5.44 (PRs 65–69) | Sync guard tests, video-swap-new audio-only backup merge fix, vaft post-reload pinned-backup probe fix. PR 70 later split the release workflow into read-only `build` and write-only `publish`, with SHA-pinned actions. |
 
 **Decisions**
+- ✅ Dependabot PRs cleared 2026-12-09: #57 (Playwright 1.65.1), #88 (setup-node 7.2.0, action-gh-release 3.0.5), #89 (Playwright 1.65.2, globals 17.15.0).
 - ✅ Keep `@updateURL` / `@downloadURL` and README install links on `raw/master`, not release asset links.
 - ✅ The "Violentmonkey test" copy (`vaft/vaft-violentmonkey.user.js`) was removed with its test-harness entries; Violentmonkey users install `vaft/vaft.user.js`.
 - 💭 Suggested, not done: branch protection "include administrators" (owner's setting).
 
 **Open**
-- Issue #90: screen blackout during ads, failing to find a clean stream (vaft 68.5.52, Firefox, Violentmonkey; reporter also tried video-swap-new).
+- Issue #90: screen blackout during ads, failing to find a clean stream. Partly addressed in v68.5.53; breaks joined at page load can still stay black.
 - Known issues (`issues.md`): streams sometimes appear offline during ads (cause unknown); long black screen on reload; vaft freezing/desync during ads; no m.twitch.tv support.
 - Open PR #96: vaft 68.5.55, count stripped ad segments over the whole break.
 
@@ -282,7 +287,16 @@ These functions are serialized with `.toString()` into the worker blob and **can
 ## Git and PRs
 
 - **Remotes:** `origin` = `xBandaku/TwitchAdSolutions`. The owner decided not to add an `upstream` remote for ryanbr.
-- **Branches:** `master` is the release branch. Changes land through feature branches (`fix/`, `feat/`, `test/`, `ci/`, `release/`) and PRs merged to master after CI: `Project checks` matrix (Node 22/24 × Ubuntu/Windows), source lint, workflow lint, browser fixtures, `release-tests`. Tags `vX.Y.Z` are snapshots of master.
+- **Branches:** `master` is the release branch. Changes land through feature branches (`fix/`, `feat/`, `test/`, `ci/`, `release/`) and PRs merged to master after CI. Tags `vX.Y.Z` are snapshots of master.
+- **CI (`Project checks`, validate.yml):**
+
+  | Job | Runs |
+  |---|---|
+  | Tests | Node 24 on Ubuntu (also builds the package), Node 22 on Windows |
+  | Lint | Source lint, workflow lint |
+  | Browser fixtures | Chromium only on PRs; Firefox and WebKit on master pushes and in release.yml |
+
+  Markdown-only PRs skip everything except source lint. The single required status check is **`Checks passed`**, which fails if any job failed.
 - **One version per script**, with matching userscript and uBlock formats where both exist. No separate beta or testing scripts.
 - **PR bodies** follow `.github/pull_request_template.md` (trigger, evidence classification, reproduction, missing evidence, validation).
 - **No attribution** in PRs or commits:

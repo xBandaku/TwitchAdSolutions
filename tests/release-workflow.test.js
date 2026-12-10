@@ -96,7 +96,7 @@ test('publishing requires an explicit opt-in after unit tests', () => {
 });
 
 test('publishing runs locked dependencies, the full Node suite, browsers and packaging first', () => {
-    const commands = ['npm ci --ignore-scripts', 'npm test', 'npx playwright install --with-deps', 'npm run test:browser', 'npm run test:package'];
+    const commands = ['npm ci --ignore-scripts', 'npm test', 'bash .github/scripts/install-browsers.sh', 'npm run test:browser', 'npm run test:package'];
     const publish = workflow.indexOf('    - name: Check publish target');
     let previous = 0;
     for (const command of commands) {
