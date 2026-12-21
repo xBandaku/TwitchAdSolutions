@@ -167,7 +167,7 @@ for (const file of vaftFiles) {
                 return refusal === 'no token' && signedOut ? new Response('{"data":{"streamPlaybackAccessToken":null}}') : response;
             };
             const poll = () => context.processM3U8(nativeUrl, markedLive, async input => {
-                const refused = String(input).includes('usher.ttvnw.net') && refusal.startsWith('usher') && requests.at(-1).signedOut;
+                const refused = new URL(input).hostname === 'usher.ttvnw.net' && refusal.startsWith('usher') && requests.at(-1).signedOut;
                 return refused ? new Response('', { status: Number(refusal.split(' ')[1]) }) : realFetch(input);
             });
             await poll();
