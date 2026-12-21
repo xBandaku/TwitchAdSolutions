@@ -4,7 +4,7 @@
 > Reviewed **December 6, 2026** against upstream `master` at `1a525f6`.
 
 > [!NOTE]
-> The code ports and the three midroll replay captures listed here shipped in **v68.5.51** (see [CHANGELOG](../CHANGELOG.md)). The exact-URL, fake-clock and frozen-playback test ideas under [Tests and diagnostics](#tests-and-diagnostics-worth-adapting) were ported as tests after v68.5.55 (see the Unreleased CHANGELOG section); upstream's gap seek and decoder nudge code and its PR 364 log lines were not. This file is kept as the research record.
+> The code ports and the three midroll replay captures listed here shipped in **v68.5.51** (see [CHANGELOG](../CHANGELOG.md)). The exact-URL, fake-clock and frozen-playback test ideas under [Tests and diagnostics](#tests-and-diagnostics-worth-adapting) were ported as tests after v68.5.55 (see the Unreleased CHANGELOG section); upstream's gap seek and decoder nudge code and its PR 364 log lines were not. This file is kept as the research record. A second pass on 2026-12-21, which also covered Helli24, is summarized in the CHANGELOG entry for VAFT 68.5.58.
 
 ## Contents
 

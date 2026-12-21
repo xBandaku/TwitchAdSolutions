@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (strip) - BAD, DON'T USE THIS
 // @namespace    https://github.com/ryanbr/TwitchAdSolutions
-// @version      1.16
+// @version      1.17
 // @description  Multiple solutions for blocking Twitch ads (strip)
 // @updateURL    https://github.com/xBandaku/TwitchAdSolutions/raw/master/strip/strip.user.js
 // @downloadURL  https://github.com/xBandaku/TwitchAdSolutions/raw/master/strip/strip.user.js
@@ -13,7 +13,7 @@
 // ==/UserScript==
 (function() {
     'use strict';
-    const ourTwitchAdSolutionsVersion = 33;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 34;// Used to prevent conflicts with outdated versions of the scripts
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
         console.log("skipping strip as there's another script active. ourVersion:" + ourTwitchAdSolutionsVersion + " activeVersion:" + window.twitchAdSolutionsVersion);
         window.twitchAdSolutionsVersion = ourTwitchAdSolutionsVersion;
@@ -130,7 +130,7 @@
                     ${getWasmWorkerJs.toString()}
                     ${getServerTimeFromM3u8.toString()}
                     ${replaceServerTimeInM3u8.toString()}
-                    const workerString = getWasmWorkerJs('${twitchBlobUrl.replaceAll("'", "%27")}');
+                    const workerString = getWasmWorkerJs(${JSON.stringify(String(twitchBlobUrl))});
                     declareOptions(self);
                     hookWorkerFetch();
                     eval(workerString);
@@ -418,6 +418,24 @@
         });
         return lines.join('\n');
     }
+    // Replay (VOD) ads are requested by the page, not stitched into the playlist, so failing these requests the way a
+    // network block would makes the player go on to the video. Live pages are never touched. From qrospars
+    // (ryanbr#265) and ryanbr 68.5.141. Opt-out: twitchAdSolutions_disableVodAdBlock=true.
+    function shouldBlockVodAdRequest(url, transport) {
+        let host;
+        try { host = new URL(String(url), 'https://www.twitch.tv').hostname; } catch { return false; }
+        if (!/(^|\.)(edge\.ads\.twitch\.tv|amazon-adsystem\.com)$/.test(host)) return false;
+        // Checked per request: Twitch changes pages without a page load. Embeds on other sites are player.twitch.tv/?video=v<id>.
+        const page = document.location;
+        if (!/^\/(videos\/\d+|[^/]+\/v\/\d+)/.test(page.pathname)
+            && !(page.hostname === 'player.twitch.tv' && /[?&]video=v?\d+/.test(page.search))) return false;
+        try { if (localStorage.getItem('twitchAdSolutions_disableVodAdBlock') === 'true') return false; } catch {}
+        const count = shouldBlockVodAdRequest.count = (shouldBlockVodAdRequest.count || 0) + 1;
+        if (count === 1 || count % 10 === 0) {
+            console.log('[AD DEBUG] Blocked replay (VOD) ad request #' + count + ' (' + transport + ', ' + host + ')');
+        }
+        return true;
+    }
     function hookFetch() {
         const realFetch = window.fetch;
         window.realFetch = realFetch;
@@ -483,6 +501,7 @@
                         console.log('[AD DEBUG] CSAI ad request detected — type: ' + csaiType + ' (client-side ad insertion, not blockable via m3u8)');
                     }
                 }
+                if (shouldBlockVodAdRequest(url, 'fetch')) return Promise.reject(new TypeError('Failed to fetch'));
             }
             return realFetch.apply(this, arguments);
         };
@@ -664,6 +683,10 @@
                 loggedCsaiTypes.add(xhrKey);
                 console.log('[AD DEBUG] CSAI ad request (XHR) detected — type: ' + csaiType);
             }
+        }
+        if (shouldBlockVodAdRequest(url, 'xhr')) {
+            // .invalid never resolves, so the request fails with an ordinary network error.
+            arguments[1] = 'https://blocked-vod-ad.invalid/';
         }
         return realXHROpen.apply(this, arguments);
     };

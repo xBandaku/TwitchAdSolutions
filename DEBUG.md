@@ -100,6 +100,7 @@ Best case: no backup stream switch and no rebuffer gap. The main stream plays un
 | Console message | Meaning |
 |---|---|
 | `No ad-free backup stream found` | All backup player types also have ads. Ads may show briefly |
+| `Replay has ad-stitched playlists and no plain files were found` | Twitch put the ads into this replay's video and vaft found no clean copy, so they play |
 | `Ads will leak due to missing resolution info` | Stream resolution not found. Rare edge case |
 | `signifiers:` (empty after `signifiers:`) | Ad detection mismatch. Update to the latest version |
 
@@ -110,6 +111,7 @@ Best case: no backup stream switch and no rebuffer gap. The main stream plays un
 | `Attempt to fix buffering position:X bufferedPosition:Y bufferDuration:Z` | Buffer monitor detected a stall and is attempting pause/play |
 | `Video state: readyState=2 networkState=2 ... paused=true` | Player stalled with insufficient data. May self-recover |
 | `Position jumped Xs — starting drift correction` | Player position moved X seconds further than the time since the last check. Drift correction speeds up to catch the live edge |
+| `Twitch player error screen still up 6s after the error — hard reload` | Twitch's own error (such as #2000 or #4000) stopped the player and vaft restarted it |
 | `Downgraded reload to pause/play to preserve PiP` | PiP mode active. Using lighter recovery to keep PiP open |
 
 ### Twitch API issues
