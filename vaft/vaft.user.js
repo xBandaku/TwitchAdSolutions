@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (vaft)
 // @namespace    https://github.com/ryanbr/TwitchAdSolutions
-// @version      68.5.57
+// @version      68.5.58
 // @description  Multiple solutions for blocking Twitch ads (vaft)
 // @updateURL    https://github.com/xBandaku/TwitchAdSolutions/raw/master/vaft/vaft.user.js
 // @downloadURL  https://github.com/xBandaku/TwitchAdSolutions/raw/master/vaft/vaft.user.js
@@ -48,7 +48,7 @@
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 142;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 143;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'userscript';
     tasLog('[AD DEBUG] TwitchAdSolutions vaft v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
@@ -155,6 +155,10 @@
         scope.UntrackedReload = true;// Reload the player (at most 2 per 10 minutes) when a live media playlist vaft never registered carries ad markers. Opt-out: twitchAdSolutions_untrackedReload=false
         scope.UntrackedAdReloads = [];
         scope.UntrackedAdReloadGaveUpAt = 0;
+        scope.CodecSwapSettleMs = 3000;// No early reload this soon after the HEVC/AV1 codec-swap reload: the all-stripped polls are that reload settling
+        scope.ExtraBackupTypes = true;// Also try the Android app's and the mini player's stream as backups (getExtraBackupTypes). Opt-out: twitchAdSolutions_extraBackupTypes=false
+        scope.ReplayDvrPlaylists = true;// Play a replay's plain files when its master lists ad-stitched playlists (swapReplayAdPlaylists). Opt-out: twitchAdSolutions_replayDvrPlaylists=false
+        scope.ReplayDvrBases = Object.create(null);// swapReplayAdPlaylists: video id -> replay folder URL, '' when Twitch named none
         scope.PictureByPicturePlaylists = new Set();// variant URLs of picture-by-picture masters: never registered on purpose, so not a lost registration
     }
     function pruneStreamInfos() {
@@ -254,6 +258,9 @@
             EscapeHatchFired: false,
             LastBreakUsedEscapeHatch: false,// FastAutoplayFirstTry: set when a break commits autoplay via PreferLowQualityBackup escape hatch (= all 4 Source types contaminated this break). Read at next break's backup-search entry to prepend autoplay first. Reset when a Source-tier type wins (channel recovered).
             BackupSequenceOffset: null,
+            LastServedBackupM3U8: null,// the last backup playlist handed to the player this break, renumbered; a switch to another backup is aligned to it
+            LoggedBackupAdOverThisBreak: false,
+            CodecSwapAt: 0,// when the codec-swap reload was requested (CodecSwapSettleMs)
             BackupSessionAdSince: Object.create(null),// KeepBackupSessions: per player type, since when its cached session has carried ads; cleared when it is clean or replaced
             ActiveBackupWasClean: false,// the active backup's last committed playlist was clean, so it is probed first on the next poll
             LiveMarkerCleanPolls: 0,// consecutive ad-marked polls counted as clean by LiveMarkerBreakEnd
@@ -419,8 +426,11 @@
                     ${getHlsSegments.toString()}
                     ${getLiveResumeMs.toString()}
                     ${getLiveMarkerAdOver.toString()}
+                    ${hasOnlyLeftoverAdMarkers.toString()}
+                    ${backupHasAds.toString()}
                     ${getHeldAdSegmentKeys.toString()}
                     ${parseBackupCandidate.toString()}
+                    ${getExtraBackupTypes.toString()}
                     ${adSegmentKey.toString()}
                     ${hasCachedAdSegment.toString()}
                     ${getInlineAdSegmentKey.toString()}
@@ -446,9 +456,13 @@
                     ${getBackupSequenceOffset.toString()}
                     ${shiftMediaSequence.toString()}
                     ${planUntrackedAdReload.toString()}
+                    ${isReplayPlaylist.toString()}
+                    ${getReplayMasterVideoId.toString()}
+                    ${getReplayDvrBase.toString()}
+                    ${swapReplayAdPlaylists.toString()}
                     ${pruneStreamInfos.toString()}
                     ${createStreamInfo.toString()}
-                    const workerString = getWasmWorkerJs('${twitchBlobUrl.replaceAll("'", "%27")}');
+                    const workerString = getWasmWorkerJs(${JSON.stringify(String(twitchBlobUrl))});
                     declareOptions(self);
                     if (!self.__tasPruneInterval) {
                         self.__tasPruneInterval = setInterval(pruneStreamInfos, 5 * 60 * 1000);
@@ -465,6 +479,8 @@
                     KeepBackupSessions = ${KeepBackupSessions};
                     BackupTokensSignedOut = ${BackupTokensSignedOut};
                     LiveMarkerBreakEnd = ${LiveMarkerBreakEnd};
+                    ExtraBackupTypes = ${ExtraBackupTypes};
+                    ReplayDvrPlaylists = ${ReplayDvrPlaylists};
                     BackupSwapFirst = ${BackupSwapFirst};
                     DisableAdSpoofing = ${DisableAdSpoofing};
                     ForceAccessTokenPlayerType = ${JSON.stringify(ForceAccessTokenPlayerType)};
@@ -697,6 +713,14 @@
                     return new Response(BLANK_MP4);
                 }
                 url = url.trimEnd();
+                const replayVideoId = ReplayDvrPlaylists ? getReplayMasterVideoId(parsedRequestUrl) : null;
+                if (replayVideoId) {
+                    const response = await realFetch(fetchInput(url), options);
+                    if (response.status !== 200) return response;
+                    const master = await response.clone().text();
+                    const swapped = await swapReplayAdPlaylists(replayVideoId, master, realFetch);
+                    return swapped === master ? response : new Response(swapped);
+                }
                 if (!parsedRequestUrl.pathname.includes('/channel/hls/') && (StreamInfosByUrl[url] || parsedRequestUrl.pathname.endsWith('.m3u8'))) {
                     const requestedStream = StreamInfosByUrl[url];
                     const requestId = requestedStream ? ++requestedStream.PlaylistRequestSequence : 0;
@@ -838,6 +862,7 @@
                                     }
                                 }
                                 ActiveStreamInfo = streamInfo;
+                                streamInfo.LastServedBackupM3U8 = null;// a new master request is a new player with its own numbering
                                 streamInfo.LastSeenAt = Date.now();
                                 // Note: do NOT set streamInfo.LastPlayerReload here. It was previously
                                 // set unconditionally on new stream session creation, which caused the
@@ -945,12 +970,14 @@
     // start. The offset maps the backup numbering onto native by the newest segment of each
     // playlist; the time difference is rounded down so the first new backup segment overlaps the
     // native buffer instead of leaving a gap. 0 when either playlist lacks a sequence or a PDT.
-    function getBackupSequenceOffset(nativeM3u8, backupM3u8) {
+    // nearest rounds to the nearest segment instead, for a switch from one backup to another.
+    function getBackupSequenceOffset(nativeM3u8, backupM3u8, nearest = false) {
         const describe = (m3u8) => {
             const first = parseInt((m3u8.match(/#EXT-X-MEDIA-SEQUENCE:(\d+)/) || [])[1]);
             const count = (m3u8.match(/#EXTINF/g) || []).length;
             const pdts = m3u8.match(/#EXT-X-PROGRAM-DATE-TIME:[^\r\n]+/g);
-            const duration = parseFloat((m3u8.match(/#EXTINF:([\d.]+)/) || [])[1]);
+            // The longest segment: every ad ends on a short one (0.2-1.2s), which can be the first in the playlist.
+            const duration = Math.max(0, ...(m3u8.match(/#EXTINF:[\d.]+/g) || []).map(tag => parseFloat(tag.substring('#EXTINF:'.length)) || 0));
             return {
                 first,
                 last: first + count - 1,
@@ -963,7 +990,8 @@
         if ([native.last, native.newest, backup.last, backup.newest].some(isNaN)) {
             return { offset: 0, native, backup };
         }
-        const offset = (native.last - backup.last) - Math.floor((native.newest - backup.newest) / 1000 / backup.duration);
+        const segmentsBehind = (native.newest - backup.newest) / 1000 / backup.duration;
+        const offset = (native.last - backup.last) - (nearest ? Math.round(segmentsBehind) : Math.floor(segmentsBehind));
         return { offset, native, backup };
     }
     // Shifts #EXT-X-MEDIA-SEQUENCE and #EXT-X-TWITCH-LIVE-SEQUENCE by offset. HLS sequence numbers
@@ -1244,6 +1272,26 @@
             }
         }
         return { over: trailingLive >= minTrailingLive, trailingLive };
+    }
+    // Twitch keeps a finished pod's markers after its segments have left the window (TTV-AB 42.0.0: a rebuilt player's first
+    // playlist listed ads 7 and 8 of a finished 9-ad pod over 14 live segments, without a live marker). With no ad segment
+    // listed and every marked ad over before the first segment, they are leftovers. A new ad's markers are dated at or after
+    // the playlist edge. An ad without START-DATE or DURATION cannot be judged, so it counts as new. From ryanbr 68.5.139.
+    function hasOnlyLeftoverAdMarkers(textStr) {
+        const lines = textStr.split('\n');
+        if (lines.some(line => line.startsWith('#EXTINF') && !line.includes(',live'))) return false;
+        const firstSegmentMs = Date.parse((textStr.match(/#EXT-X-PROGRAM-DATE-TIME:([^\r\n]+)/) || [])[1]);
+        const markers = lines.filter(line => AdSignifiers.some(s => line.includes(s)));
+        return markers.length > 0 && markers.every(line => {
+            const startMs = Date.parse((line.match(/START-DATE="([^"]+)"/) || [])[1]);
+            const duration = parseFloat((line.match(/[,:]DURATION=([0-9.]+)/) || [])[1]);
+            return line.includes('CLASS="twitch-stitched-ad"') && startMs + duration * 1000 <= firstSegmentMs;
+        });
+    }
+    // A backup counts as ad-free once the live marker follows its last ad and 2 live segments follow the held ad block;
+    // the held segments are blanked when it is served. From ryanbr 68.5.118 and Helli24 68.20.1.
+    function backupHasAds(textStr) {
+        return hasAdTags(textStr) && !(LiveMarkerBreakEnd && SimulatedAdsDepth === 0 && getLiveMarkerAdOver(textStr, 2).over);
     }
     // AdSegmentCache keys of the segments not titled live (the held ad block), so the fetch hook blanks them.
     function getHeldAdSegmentKeys(textStr) {
@@ -1615,7 +1663,7 @@
     // ignored. Returns null or { reload, log }.
     function planUntrackedAdReload(url, textStr, now) {
         if (!UntrackedReload || !textStr || !textStr.includes('#EXTINF')) return null;
-        if (textStr.includes('#EXT-X-ENDLIST') || textStr.includes('#EXT-X-PLAYLIST-TYPE:')) return null;
+        if (isReplayPlaylist(url, textStr)) return null;
         if (PictureByPicturePlaylists.has(url) || !hasAdTags(textStr)) return null;
         while (UntrackedAdReloads.length > 0 && now - UntrackedAdReloads[0] > 600000) {
             UntrackedAdReloads.shift();
@@ -1628,6 +1676,64 @@
         }
         UntrackedAdReloads.push(now);
         return { reload: true, log: '[AD DEBUG] Unregistered playlist carries ads — reloading the player so the stream is registered again (' + UntrackedAdReloads.length + '/2 in 10 minutes)' };
+    }
+    // The replay of a stream that is still live has no #EXT-X-ENDLIST yet, so its path counts too (Helli24#65).
+    function isReplayPlaylist(url, textStr) {
+        if (textStr.includes('#EXT-X-ENDLIST') || textStr.includes('#EXT-X-PLAYLIST-TYPE:')) return true;
+        return /\/vod\/|\/index-dvr\.m3u8$/.test(new URL(url).pathname);
+    }
+    function getReplayMasterVideoId(parsedUrl) {
+        if (parsedUrl.hostname !== 'usher.ttvnw.net') return null;
+        return parsedUrl.pathname.match(/^\/vod\/(?:v2\/)?v?(\d+)\.m3u8$/)?.[1] ?? null;
+    }
+    // The seek-preview images sit in the replay's own CDN folder: https://<host>/<folder>/storyboards/<id>-info.json
+    function getReplayDvrBase(seekPreviewsUrl) {
+        return /^(https:\/\/[^/?#]+\/[^?#]+)\/storyboards\//.exec(seekPreviewsUrl || '')?.[1] ?? '';
+    }
+    // Twitch serves some viewers replays whose master lists /v1/vod/ playlists with the ads stitched into the video, where
+    // blocking the ad request cannot help. Other viewers get the same replay as plain <folder>/<quality>/index-dvr.m3u8
+    // files without ads, so point the master at those. A quality without a plain file is dropped, or the player could
+    // switch to an ad-stitched one. Returns the master unchanged when no plain file is found. From Helli24 68.23.0/68.23.1 (#67).
+    async function swapReplayAdPlaylists(videoId, masterText, realFetch) {
+        const lines = masterText.split(/\r?\n/);
+        const variants = [];
+        for (let i = 0; i < lines.length - 1; i++) {
+            if (lines[i].startsWith('#EXT-X-STREAM-INF') && lines[i + 1].includes('/v1/vod/')) {
+                const id = lines[i].match(/STABLE-VARIANT-ID="([\w-]+)"/)?.[1];
+                // The source quality is stored under 'chunked', not under its variant name.
+                variants.push({ index: i, folders: [...(id ? [id] : []), ...(lines[i].includes('IVS-VARIANT-SOURCE="source"') ? ['chunked'] : [])] });
+            }
+        }
+        if (variants.length === 0) return masterText;
+        try {
+            if (ReplayDvrBases[videoId] === undefined) {
+                const response = await gqlRequest({ query: 'query { video(id: "' + videoId + '") { seekPreviewsURL } }' }, BackupRequestTimeout);
+                if (response.status !== 200) throw new Error('GQL HTTP ' + response.status);
+                ReplayDvrBases[videoId] = getReplayDvrBase((await response.json())?.data?.video?.seekPreviewsURL);
+            }
+            const base = ReplayDvrBases[videoId];
+            if (!base) throw new Error('no replay folder known');
+            await Promise.all(variants.map(async variant => {
+                for (const folder of variant.folders) {
+                    const url = base + '/' + folder + '/index-dvr.m3u8';
+                    if (await fetchPlaylist(url, realFetch, BackupRequestTimeout, true)) {
+                        variant.url = url;
+                        return;
+                    }
+                }
+            }));
+            const found = variants.filter(variant => variant.url);
+            if (found.length === 0) throw new Error('no plain replay file answered');
+            for (const variant of variants) {
+                if (variant.url) lines[variant.index + 1] = variant.url;
+                else lines[variant.index] = lines[variant.index + 1] = null;
+            }
+            tasLog('[AD DEBUG] Replay has ad-stitched playlists — playing its plain files instead (' + found.length + ' of ' + variants.length + ' qualities)');
+            return lines.filter(line => line !== null).join('\n');
+        } catch (err) {
+            tasLog('[AD DEBUG] Replay has ad-stitched playlists and no plain files were found (' + err.message + ') — ads in this replay are not blocked');
+            return masterText;
+        }
     }
     // Core ad-blocking logic: detect ads in m3u8, fetch backup streams, strip ad segments
     function processM3U8(url, textStr, realFetch, requestId = 0, requestedStream = StreamInfosByUrl[url]) {
@@ -1674,6 +1780,8 @@
         const recoveryThin = (streamInfo.RecoverySegments?.length || 0) < 3;
         const maxEarlyReloads = recoveryThin ? Math.max(2, streamInfo.PodLength || 1) : Math.max(1, streamInfo.PodLength || 1);
         const effectiveThreshold = recoveryThin ? 1 : EarlyReloadPollThreshold;
+        // The playlist the player is leaving is all-stripped right after a codec-swap reload; that is no freeze.
+        if (Date.now() - streamInfo.CodecSwapAt < CodecSwapSettleMs) return;
         const due = EarlyReloadPollThreshold > 0 && (streamInfo.ConsecutiveAllStrippedPolls || 0) >= effectiveThreshold && !streamInfo.EarlyReloadTriggered && (streamInfo.EarlyReloadCount || 0) < maxEarlyReloads;
         // A reload gets a new session, and while every backup type carries ads that only starts another preroll.
         if (due && streamInfo.AllBackupsAdLaden) {
@@ -1701,6 +1809,7 @@
         if (HasTriggeredPlayerReload) {
             HasTriggeredPlayerReload = false;
             streamInfo.LastPlayerReload = Date.now();
+            streamInfo.LastServedBackupM3U8 = null;// a reloaded player starts its own numbering
         }
         // Detection diagnostic: if Twitch shuts a stream down (anti-ad-block detection
         // response observed in field reports), the m3u8 transitions to a stream-end shape
@@ -1727,13 +1836,18 @@
         // The same test keeps the leftovers from opening a second break; a new ad supersedes the live marker.
         if (rawAdTags && LiveMarkerBreakEnd && SimulatedAdsDepth === 0) {
             const adOver = getLiveMarkerAdOver(textStr, 4);
-            if (adOver.over) {
+            const onlyLeftovers = !adOver.over && hasOnlyLeftoverAdMarkers(textStr);
+            if (adOver.over || onlyLeftovers) {
                 haveAdTags = false;
+                // A session opened during a preroll says TIME-OFFSET=0 until Twitch drops the held ad block, so a player
+                // reloaded now would start in that block instead of at live. From Helli24 68.20.3.
+                textStr = textStr.replace(/^#EXT-X-START:[^\n]*\n?/gm, '');
                 const heldAt = Date.now();
                 for (const key of getHeldAdSegmentKeys(textStr)) AdSegmentCache.set(key, heldAt);
                 streamInfo.LiveMarkerCleanPolls++;
                 if (streamInfo.LiveMarkerCleanPolls === 1) {
-                    tasLog('[AD DEBUG] Playlist marked live after the last ad, ' + adOver.trailingLive + ' live segments behind the held ad block — counting its leftover ad markers as clean (LiveMarkerBreakEnd)');
+                    tasLog(onlyLeftovers ? '[AD DEBUG] Ad markers without ad segments, every ad ended before the first segment — leftovers of a finished break'
+                        : '[AD DEBUG] Playlist marked live after the last ad, ' + adOver.trailingLive + ' live segments behind the held ad block — counting its leftover ad markers as clean (LiveMarkerBreakEnd)');
                 }
             }
         }
@@ -1837,8 +1951,11 @@
             if (((isEnhanced && !SkipPlayerReloadOnHevc) || AlwaysReloadPlayerOnAd) && streamInfo.ModifiedM3U8 && !streamInfo.IsUsingModifiedM3U8 && !recentlyReloaded) {
                 streamInfo.IsUsingModifiedM3U8 = true;
                 streamInfo.LastPlayerReload = Date.now();
+                streamInfo.CodecSwapAt = Date.now();
+                // A hard reload: the soft one left HEVC players on Error #4000 (Helli24 68.19.2 field logs).
                 postStreamMessage(streamInfo, {
-                    key: 'ReloadPlayer'
+                    key: 'ReloadPlayer',
+                    kind: 'codec-swap'
                 });
             }
             // Sticky CSAI fast path: if a prior poll in THIS break already confirmed the break
@@ -1933,7 +2050,15 @@
             // fallback — mirrors pixeltris's original behavior. Source backups are tried first;
             // autoplay only kicks in when they're all ad-laden. Keeps Source quality when
             // available while guaranteeing a clean backup for heavy SSAI breaks.
-            const playerTypesToTry = PreferLowQualityBackup ? [...BackupPlayerTypes, 'autoplay'] : [...BackupPlayerTypes];
+            const signedOutSearch = BackupTokensSignedOut === true && !streamInfo.SignedInBackupFallback;
+            const playerTypesToTry = [...BackupPlayerTypes, ...getExtraBackupTypes(signedOutSearch), ...(PreferLowQualityBackup ? ['autoplay'] : [])];
+            // Signed in, the mini player was clean in 11 of 11 live prerolls (2026-12-21) while every web type tried had ads, and trying
+            // those first took about 5s to show a picture instead of 2s. Midrolls keep the source-quality types first, and so
+            // does a pinned type below.
+            if (!streamInfo.IsMidroll && /^OAuth /.test(AuthorizationHeader)) {
+                const miniPlayerIndex = playerTypesToTry.findIndex(type => type.startsWith('picture-by-picture'));
+                if (miniPlayerIndex > 0) playerTypesToTry.unshift(...playerTypesToTry.splice(miniPlayerIndex, 1));
+            }
             if (streamInfo.PinnedBackupPlayerType) {
                 const pinnedIndex = playerTypesToTry.indexOf(streamInfo.PinnedBackupPlayerType);
                 if (pinnedIndex > 0) {
@@ -2012,12 +2137,12 @@
                 }
             }
             let activeResortM3u8 = null;
-            // Tracked per search: backup types whose media playlist came back HTTP 200 without segments (timeouts and
-            // HTTP errors don't count), and whether the search ran at all (BackupRetryAt can skip it between polls).
-            const segmentlessBackupTypes = new Set();
+            // Tracked per search: signed-out backup types that gave nothing to play (no token, usher 4xx, or an HTTP 200 media
+            // playlist without segments; timeouts and other HTTP errors don't count) with the reason, and whether the
+            // search ran at all (BackupRetryAt can skip it between polls).
+            const refusedBackupTypes = new Map();
             let usableBackupMedia = false;
             let backupSearchRan = false;
-            const signedOutSearch = BackupTokensSignedOut === true && !streamInfo.SignedInBackupFallback;
             for (let playerTypeIndex = startIndex; !backupM3u8 && playerTypeIndex < playerTypesToTry.length && Date.now() < backupSearchDeadline && Date.now() >= streamInfo.BackupRetryAt; playerTypeIndex++) {
                 const playerType = playerTypesToTry[playerTypeIndex];
                 const realPlayerType = playerType.replace('-CACHED', '');
@@ -2031,6 +2156,7 @@
                 }
                 backupSearchRan = true;
                 const isFullyCachedPlayerType = playerType != realPlayerType;
+                const signedOutCandidate = signedOutSearch && !parseBackupCandidate(realPlayerType).signedIn;
                 let keepAdLadenSession = false;
                 for (let i = 0; i < 2 && Date.now() < backupSearchDeadline; i++) {
                     // This caches the m3u8 if it doesn't have ads. If the already existing cache has ads it fetches a new version (second loop)
@@ -2041,7 +2167,7 @@
                         backupColdTokenFetches++;
                         try {
                             postStreamMessage(streamInfo, { key: 'TASDiagnostic', event: 'backup-attempt', playerType: realPlayerType });
-                            const accessTokenResponse = await getAccessToken(streamInfo.ChannelName, realPlayerType, Math.min(BackupRequestTimeout, backupSearchDeadline - Date.now()), BackupTokensSignedOut === true && !streamInfo.SignedInBackupFallback);
+                            const accessTokenResponse = await getAccessToken(streamInfo.ChannelName, realPlayerType, Math.min(BackupRequestTimeout, backupSearchDeadline - Date.now()), signedOutCandidate);
                             if (accessTokenResponse.status === 200) {
                                 const accessToken = await accessTokenResponse.json();
                                 // Twitch returns streamPlaybackAccessToken in two observed shapes:
@@ -2050,6 +2176,7 @@
                                 // Accept either. Field-observed silently dropping embed backup otherwise.
                                 const spat = accessToken?.data?.streamPlaybackAccessToken || accessToken?.streamPlaybackAccessToken;
                                 if (!spat) {
+                                    if (signedOutCandidate) refusedBackupTypes.set(realPlayerType, 'no token');
                                     const errInfo = accessToken?.errors ? ' errors: ' + JSON.stringify(accessToken.errors).substring(0, 300) : '';
                                     tasLog('[AD DEBUG] GQL response missing streamPlaybackAccessToken for ' + realPlayerType + '. Response keys: ' + JSON.stringify(Object.keys(accessToken || {})) + errInfo);
                                     streamInfo.FailedBackupPlayerTypes.set(realPlayerType, Date.now());
@@ -2063,11 +2190,17 @@
                                 const urlInfo = new URL('https://usher.ttvnw.net/api/' + (V2API ? 'v2/' : '') + 'channel/hls/' + streamInfo.ChannelName + '.m3u8' + streamInfo.UsherParams);
                                 urlInfo.searchParams.set('sig', spat.signature);
                                 urlInfo.searchParams.set('token', spat.value);
+                                // The page's play_session_id ties a backup to the page's session and its ad decision, so every backup gets its
+                                // own. Only replaced when the page sent one. From ryanbr 68.5.137/140 (idea: TTV-AB 36.0.0).
+                                if (urlInfo.searchParams.has('play_session_id')) {
+                                    urlInfo.searchParams.set('play_session_id', Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join(''));
+                                }
                                 const usherCandidate = parseBackupCandidate(realPlayerType);
                                 if (usherCandidate.hasPlatformSuffix) {
                                     urlInfo.searchParams.set('player_type', usherCandidate.playerType);
                                 }
-                                const encodingsM3u8Response = await fetchPlaylist(urlInfo.href, realFetch, Math.min(BackupRequestTimeout, backupSearchDeadline - Date.now()));
+                                const masterOutcome = {};
+                                const encodingsM3u8Response = await fetchPlaylist(urlInfo.href, realFetch, Math.min(BackupRequestTimeout, backupSearchDeadline - Date.now()), false, masterOutcome);
                                 if (encodingsM3u8Response) {
                                     encodingsM3u8 = streamInfo.BackupEncodingsM3U8Cache[playerType] = encodingsM3u8Response;
                                     delete streamInfo.BackupSessionAdSince[playerType];
@@ -2075,7 +2208,8 @@
                                     streamInfo.ConsecutiveTokenFetchFailures = 0;
                                     streamInfo.LoggedTokenFailureStreak = false;
                                 } else {
-                                    tasLog('[AD DEBUG] No valid backup master playlist for ' + realPlayerType);
+                                    if (signedOutCandidate && /^HTTP 4/.test(masterOutcome.result)) refusedBackupTypes.set(realPlayerType, 'usher ' + masterOutcome.result);
+                                    tasLog('[AD DEBUG] No valid backup master playlist for ' + realPlayerType + (masterOutcome.result ? ' (' + masterOutcome.result + ')' : ''));
                                 }
                             } else {
                                 let errorBody = '';
@@ -2105,15 +2239,22 @@
                             const backupQuality = parseAttributes(backupLines[backupLines.indexOf(streamM3u8Url) - 1]).RESOLUTION || 'unknown';
                             const mediaOutcome = {};
                             const streamM3u8Response = await fetchPlaylist(streamM3u8Url, realFetch, Math.min(BackupRequestTimeout, backupSearchDeadline - Date.now()), true, mediaOutcome);
-                            if (streamM3u8Response) usableBackupMedia = true;
-                            else if (mediaOutcome.result === 'invalid-response') segmentlessBackupTypes.add(realPlayerType);
+                            if (signedOutCandidate) {
+                                if (streamM3u8Response) usableBackupMedia = true;
+                                else if (mediaOutcome.result === 'invalid-response') refusedBackupTypes.set(realPlayerType, 'no segments');
+                            }
                             if (streamM3u8Response) {
                                 const m3u8Text = streamM3u8Response;
                                 if (m3u8Text) {
                                     if (playerType == FallbackPlayerType) {
                                         fallbackM3u8 = m3u8Text;
                                     }
-                                    if (hasAdTags(m3u8Text)) {
+                                    const m3u8HasAds = backupHasAds(m3u8Text);
+                                    if (!m3u8HasAds && hasAdTags(m3u8Text) && !streamInfo.LoggedBackupAdOverThisBreak) {
+                                        streamInfo.LoggedBackupAdOverThisBreak = true;
+                                        tasLog('[AD DEBUG] Backup stream (' + playerType + ') is marked live after its ad — counting it as clean, its leftover ad segments are blanked');
+                                    }
+                                    if (m3u8HasAds) {
                                         streamInfo.BackupSessionAdSince[playerType] ||= Date.now();
                                         if (playerType === streamInfo.ActiveBackupPlayerType) activeResortM3u8 = m3u8Text;
                                         // A new token would start a new session with its own preroll, so keep this one
@@ -2122,8 +2263,8 @@
                                     } else {
                                         delete streamInfo.BackupSessionAdSince[playerType];
                                     }
-                                    if ((!hasAdTags(m3u8Text) && (SimulatedAdsDepth == 0 || playerTypeIndex >= SimulatedAdsDepth - 1)) || (!fallbackM3u8 && playerTypeIndex >= playerTypesToTry.length - 1)) {
-                                        if ((streamInfo.ConsecutiveAllStrippedPolls || 0) >= 1 && !hasAdTags(m3u8Text)) {
+                                    if ((!m3u8HasAds && (SimulatedAdsDepth == 0 || playerTypeIndex >= SimulatedAdsDepth - 1)) || (!fallbackM3u8 && playerTypeIndex >= playerTypesToTry.length - 1)) {
+                                        if ((streamInfo.ConsecutiveAllStrippedPolls || 0) >= 1 && !m3u8HasAds) {
                                             const prevType = streamInfo.LastCommittedBackupPlayerType;
                                             if (prevType && prevType !== playerType) {
                                                 tasLog('[AD DEBUG] Cycle switched to different clean type (' + playerType + ', was ' + prevType + ') during freeze — recovered without reload');
@@ -2141,7 +2282,7 @@
                                         postStreamMessage(streamInfo, { key: 'TASDiagnostic', event: 'backup-selected', playerType, quality: backupQuality, durationMs: Date.now() - backupSearchStart });
                                         break;
                                     }
-                                    if (hasAdTags(m3u8Text)) {
+                                    if (m3u8HasAds) {
                                         if (!streamInfo.LoggedBackupAdsByType) streamInfo.LoggedBackupAdsByType = new Set();
                                         if (!streamInfo.LoggedBackupAdsByType.has(playerType)) {
                                             streamInfo.LoggedBackupAdsByType.add(playerType);
@@ -2150,7 +2291,7 @@
                                     }
                                     // With a backup already active, an unchecked ad-laden pick would only switch between ad-laden
                                     // types (Helli24 field log: embed and mobile_web alternating every poll), so go on probing.
-                                    if ((isFullyCachedPlayerType || isDoingMinimalRequests) && (!streamInfo.ActiveBackupPlayerType || !hasAdTags(m3u8Text))) {
+                                    if ((isFullyCachedPlayerType || isDoingMinimalRequests) && (!streamInfo.ActiveBackupPlayerType || !m3u8HasAds)) {
                                         backupPlayerType = playerType;
                                         backupM3u8 = m3u8Text;
                                         postStreamMessage(streamInfo, { key: 'TASDiagnostic', event: 'backup-selected', playerType, quality: backupQuality, durationMs: Date.now() - backupSearchStart });
@@ -2162,7 +2303,7 @@
                                     // caused the v58 freeze regression (issue #112) because the strip+recovery
                                     // loop would engage even when a clean alternate was available on another
                                     // player type.
-                                    if (hasAdTags(m3u8Text) && playerTypeIndex >= playerTypesToTry.length - 1) {
+                                    if (m3u8HasAds && playerTypeIndex >= playerTypesToTry.length - 1) {
                                         if (!streamInfo.LoggedLastResortThisBreak) {
                                             streamInfo.LoggedLastResortThisBreak = true;
                                             tasLog('[AD DEBUG] All backup player types ad-laden — taking ' + playerType + ' as last-resort fallback (strip+recovery path will engage)');
@@ -2197,12 +2338,12 @@
             }
             // Every probed type carried ads: stay on the active type rather than renumbering the stream onto
             // another ad-laden one.
-            if (backupM3u8 && activeResortM3u8 && hasAdTags(backupM3u8) && backupPlayerType !== streamInfo.ActiveBackupPlayerType) {
+            if (backupM3u8 && activeResortM3u8 && backupHasAds(backupM3u8) && backupPlayerType !== streamInfo.ActiveBackupPlayerType) {
                 backupPlayerType = streamInfo.ActiveBackupPlayerType;
                 backupM3u8 = activeResortM3u8;
             }
             if (backupM3u8) {
-                streamInfo.AllBackupsAdLaden = hasAdTags(backupM3u8) && playerTypesToTry.every(type => streamInfo.LoggedBackupAdsByType?.has(type));
+                streamInfo.AllBackupsAdLaden = backupHasAds(backupM3u8) && playerTypesToTry.every(type => streamInfo.LoggedBackupAdsByType?.has(type));
             }
             if (!backupM3u8 && fallbackM3u8) {
                 // Don't fall back to a type we've already marked contaminated this break.
@@ -2231,32 +2372,39 @@
                 streamInfo.BackupRetryAt = backupM3u8 ? 0 : Date.now() + BackupRetryDelay;
             }
             // Signed-out backup tokens can return masters whose media playlists hold no segments for every
-            // type (#90 field log, 68.5.54 on Firefox). Retry signed in for the rest of this stream; that was
-            // the behaviour before signed-out tokens.
-            if (!backupM3u8 && !usableBackupMedia && segmentlessBackupTypes.size >= 3 && signedOutSearch && !streamInfo.SignedInBackupFallback) {
+            // type (#90 field log, 68.5.54 on Firefox), and some channels refuse them (an age-restricted one needs a login;
+            // ryanbr 68.5.137). Retry signed in for the rest of this stream; that was the behaviour before signed-out tokens.
+            // Not needed while a signed-in extra type is clean.
+            if ((!backupM3u8 || backupHasAds(backupM3u8)) && !usableBackupMedia && refusedBackupTypes.size >= 3 && signedOutSearch && !streamInfo.SignedInBackupFallback) {
                 streamInfo.SignedInBackupFallback = true;
                 streamInfo.BackupEncodingsM3U8Cache = [];
+                streamInfo.FailedBackupPlayerTypes.clear();
                 streamInfo.BackupRetryAt = 0;
-                tasLog('[AD DEBUG] Signed-out backups returned no usable media playlist (' + [...segmentlessBackupTypes].join(', ') + ' returned no segments) — retrying backups signed in for this stream');
+                tasLog('[AD DEBUG] Signed-out backups gave nothing to play (' + [...refusedBackupTypes].map(([type, reason]) => type + ': ' + reason).join(', ') + ') — retrying backups signed in for this stream');
             }
             if (backupM3u8 && streamInfo.IsShowingAd) {
                 if (AlignBackupSequence) {
                     if (streamInfo.ActiveBackupPlayerType != backupPlayerType || streamInfo.BackupSequenceOffset === null) {
-                        const alignment = getBackupSequenceOffset(textStr, backupM3u8);
+                        // Another backup continues the numbering the player got from the last one: native also counts its ad
+                        // segments and each ad ends on a short one, so it runs ahead and a few seconds were shown twice
+                        // (Helli24 68.23.2 field log).
+                        const alignment = streamInfo.LastServedBackupM3U8 ? getBackupSequenceOffset(streamInfo.LastServedBackupM3U8, backupM3u8, true)
+                            : getBackupSequenceOffset(textStr, backupM3u8);
                         streamInfo.BackupSequenceOffset = alignment.offset;
                         if (alignment.offset !== 0) {
                             const dropped = Math.max(-(alignment.backup.first + alignment.offset), 0);
-                            tasLog('[AD DEBUG] Aligning backup media sequence by ' + (alignment.offset > 0 ? '+' : '') + alignment.offset + ' (backup ' + alignment.backup.first + '..' + alignment.backup.last + ', native ' + alignment.native.first + '..' + alignment.native.last + ')' + (dropped > 0 ? ', dropping the ' + dropped + ' oldest backup segments that would be numbered below 0' : ''));
+                            tasLog('[AD DEBUG] Aligning backup media sequence by ' + (alignment.offset > 0 ? '+' : '') + alignment.offset + ' (backup ' + alignment.backup.first + '..' + alignment.backup.last + ', ' + (streamInfo.LastServedBackupM3U8 ? 'last backup ' : 'native ') + alignment.native.first + '..' + alignment.native.last + ')' + (dropped > 0 ? ', dropping the ' + dropped + ' oldest backup segments that would be numbered below 0' : ''));
                         }
                     }
                     backupM3u8 = shiftMediaSequence(backupM3u8, streamInfo.BackupSequenceOffset);
                 }
                 textStr = backupM3u8;
-                streamInfo.ActiveBackupWasClean = !hasAdTags(backupM3u8);
+                streamInfo.LastServedBackupM3U8 = backupM3u8;
+                streamInfo.ActiveBackupWasClean = !backupHasAds(backupM3u8);
                 streamInfo.LastCommittedBackupPlayerType = backupPlayerType;
                 if (streamInfo.ActiveBackupPlayerType != backupPlayerType) {
                     streamInfo.ActiveBackupPlayerType = backupPlayerType;
-                    const sourceQualityTypes = ['embed', 'site', 'site-IOS', 'channel_home_live', 'dashboard', 'popout'];
+                    const sourceQualityTypes = ['embed', 'site', 'site-IOS', 'channel_home_live', 'dashboard', 'popout', 'site-android', 'site-android+login'];
                     // Never pin 'autoplay'. PreferLowQualityBackup keeps autoplay as the LAST
                     // entry in playerTypesToTry so the iteration-end last-resort branch can
                     // commit it when all Source types are ad-laden. Pinning autoplay would
@@ -2265,13 +2413,14 @@
                     // gets a Source-tier ad-marked backup (strip+recovery path engages,
                     // freezes likely) instead of the intended 360p clean autoplay backup.
                     // A minimal-requests pick can still carry ads; don't pin it or treat it as a recovered Source tier.
-                    const committedClean = !hasAdTags(backupM3u8);
-                    if (committedClean && ((PinBackupPlayerType && backupPlayerType !== 'autoplay') || sourceQualityTypes.includes(backupPlayerType))) {
+                    const committedClean = !backupHasAds(backupM3u8);
+                    const isLowQuality = backupPlayerType === 'autoplay' || backupPlayerType.startsWith('picture-by-picture');
+                    if (committedClean && ((PinBackupPlayerType && !isLowQuality) || sourceQualityTypes.includes(backupPlayerType))) {
                         streamInfo.PinnedBackupPlayerType = backupPlayerType;
                     }
-                    tasLog(`[AD DEBUG] Blocking${(streamInfo.IsMidroll ? ' midroll ' : ' ')}ads (${backupPlayerType}) — backup found in ${Date.now() - backupSearchStart}ms${backupColdTokenFetches > 0 ? ` (cold cache: ${backupColdTokenFetches} token fetch${backupColdTokenFetches > 1 ? 'es' : ''})` : ' (warm cache)'}${BackupTokensSignedOut ? ', signed-out token' : ''}`);
+                    tasLog(`[AD DEBUG] Blocking${(streamInfo.IsMidroll ? ' midroll ' : ' ')}ads (${backupPlayerType}) — backup found in ${Date.now() - backupSearchStart}ms${backupColdTokenFetches > 0 ? ` (cold cache: ${backupColdTokenFetches} token fetch${backupColdTokenFetches > 1 ? 'es' : ''})` : ' (warm cache)'}${signedOutSearch ? (parseBackupCandidate(backupPlayerType).signedIn ? ', signed-in token' : ', signed-out token') : ''}`);
                     if (streamInfo.EscapeHatchFired) {
-                        const qualityTier = backupPlayerType === 'autoplay' ? '360p' : 'Source';
+                        const qualityTier = isLowQuality ? '360p' : 'Source';
                         tasLog('[AD DEBUG] Post-escape backup: ' + backupPlayerType + ' (' + qualityTier + ') — recovered from sticky-path freeze');
                     } else if (backupPlayerType === 'autoplay' && PreferLowQualityBackup) {
                         const sourceTried = streamInfo.LoggedBackupAdsByType?.size || 0;
@@ -2290,7 +2439,7 @@
                             // Full probe just ran — reset re-probe counter (we just tested Source-tier)
                             streamInfo.FastAutoplayConsecutive = 0;
                         }
-                    } else if (FastAutoplayFirstTry && backupPlayerType !== 'autoplay' && committedClean) {
+                    } else if (FastAutoplayFirstTry && !isLowQuality && committedClean) {
                         // Source-tier type committed cleanly — channel recovered. Reset the
                         // SSAI-uniform signal so next break does normal iteration. Also reset
                         // the re-probe counter since we just got a Source-tier win.
@@ -2437,6 +2586,8 @@
                 streamInfo.AllBackupsAdLaden = false;
                 streamInfo.LoggedEarlyReloadSkipThisBreak = false;
                 streamInfo.LoggedLastResortThisBreak = false;
+                streamInfo.LastServedBackupM3U8 = null;
+                streamInfo.LoggedBackupAdOverThisBreak = false;
                 // A no-strip break needs a reset only if backup playback changed the media source.
                 if (!hadStrippedSegments) {
                     tasLog(streamInfo.LastCommittedBackupPlayerType
@@ -2540,8 +2691,11 @@
     }
     // Request a playback access token from Twitch GQL using the given player type
     // A backup candidate may carry a platform suffix ('site-IOS'): the token is requested for that platform, and
-    // usher gets the bare player type. Unsuffixed candidates keep platform web (android for autoplay).
-    function parseBackupCandidate(candidate) {
+    // usher gets the bare player type. Unsuffixed candidates keep platform web (android for autoplay). A '+login' suffix
+    // asks for a signed-in token in an otherwise signed-out search.
+    function parseBackupCandidate(fullCandidate) {
+        const candidate = fullCandidate.replace('+login', '');
+        const signedIn = candidate !== fullCandidate;
         let playerType = candidate;
         let platform = candidate === 'autoplay' ? 'android' : 'web';
         const dash = candidate.lastIndexOf('-');
@@ -2552,7 +2706,17 @@
                 playerType = candidate.slice(0, dash);
             }
         }
-        return { playerType, platform, hasPlatformSuffix: playerType !== candidate };
+        return { playerType, platform, hasPlatformSuffix: playerType !== candidate, signedIn };
+    }
+    // 'site' as Twitch's Android app (source quality) and the mini player (360p), tried when every web type has ads.
+    // Purple AdBlock's census of 19 channels found them clean in 26 of 27 signed-in midrolls and the web types in none;
+    // a Helli24 field log had the signed-in mini player clean in 15 of 19 breaks and the signed-out one carrying ads. So
+    // they are requested signed in when the viewer is.
+    function getExtraBackupTypes(signedOutSearch) {
+        if (!ExtraBackupTypes) return [];
+        // Twitch sends the literal header 'undefined' for a logged-out viewer.
+        const login = signedOutSearch && /^OAuth /.test(AuthorizationHeader) ? '+login' : '';
+        return ['site-android' + login, ...(PreferLowQualityBackup ? ['picture-by-picture' + login] : [])];
     }
     function getAccessToken(channelName, candidate, timeout, signedOut = BackupTokensSignedOut === true) {
         const { playerType, platform } = parseBackupCandidate(candidate);
@@ -3427,6 +3591,30 @@
             }
         }
     }
+    // Twitch's error screen ("Error #2000") stays up until the viewer clicks it. If it is still there 6s after the player's
+    // PlayerError event and nothing plays, reload once, at most every 5 minutes. From ryanbr 68.5.138 (GiginoTV/Twitch-Adblock).
+    function watchPlayerErrors(playerEvents) {
+        if (typeof playerEvents?.addEventListener !== 'function' || playerEvents.__tasErrorWatched) return;
+        playerEvents.__tasErrorWatched = true;
+        playerEvents.addEventListener('PlayerError', () => {
+            clearTimeout(watchPlayerErrors.timer);
+            watchPlayerErrors.timer = setTimeout(checkPlayerErrorScreen, 6000);
+        });
+    }
+    function checkPlayerErrorScreen() {
+        // On iOS a reloaded player needs a tap to start, as the error screen does.
+        if (iosSoftReload || navigator.onLine === false || Date.now() - (checkPlayerErrorScreen.reloadedAt || 0) < 300000) return;
+        if (!document.querySelector('[data-a-target="player-overlay-content-gate"]') || getPlayerAndState()?.player?.getState?.() === 'Playing') return;
+        checkPlayerErrorScreen.reloadedAt = Date.now();
+        // The error stops the video, which looks like a pause; only a pause with real input is the viewer's.
+        if (playerBufferState.pauseIntentSource === 'inferred') {
+            playerBufferState.userPauseIntent = false;
+            playerBufferState.pauseIntentVideo = null;
+            playerBufferState.pauseIntentSource = null;
+        }
+        tasLog('[AD DEBUG] Twitch player error screen still up 6s after the error — hard reload');
+        doTwitchPlayerTask(false, true, 'player-error');
+    }
     // Traverse React's fiber tree to find Twitch's player and player state instances
     function getPlayerAndState() {
         function findReactNode(root, constraint) {
@@ -3466,6 +3654,7 @@
         }
         // Primary: named property lookup
         let player = findReactNode(reactRootNode, node => node.setPlayerActive && node.props && node.props.mediaPlayerInstance);
+        watchPlayerErrors(player?.props.playerEvents);
         player = player && player.props && player.props.mediaPlayerInstance ? player.props.mediaPlayerInstance : null;
         if (player?.playerInstance) {
             player = player.playerInstance;
@@ -3601,7 +3790,7 @@
     function doTwitchPlayerTask(isPausePlay, isReload, reloadKind) {
         // These kinds need a new player and token even when playback looks healthy: the playing
         // stream itself is the problem (unfiltered by an unhooked worker or an unregistered playlist).
-        const forcesReset = isReload && ['early', 'worker-recovery', 'untracked-ads'].includes(reloadKind);
+        const forcesReset = isReload && ['early', 'worker-recovery', 'untracked-ads', 'codec-swap', 'player-error'].includes(reloadKind);
         if (isReload || isPausePlay) recordTASDiagnostic({ event: isReload ? 'reload-request' : 'pause-play', reason: reloadKind || 'normal' });
         // Twitch leaves a restarted live player Idle with no source while the page is hidden, and
         // play() does not wake it (issue #74, live Chrome repro). A pause/play restarts a live stream
@@ -3643,7 +3832,8 @@
         const playerPaused = player.isPaused();
         const wasPaused = playerPaused || player.core?.paused;
         // Paused decoder internals can be the failure requiring a reset, not a user action.
-        const requiredReset = forcesReset && !playerPaused && !document.pictureInPictureElement;
+        // A player on Twitch's error screen reports paused too; a pause by the viewer returned above.
+        const requiredReset = forcesReset && (!playerPaused || reloadKind === 'player-error') && !document.pictureInPictureElement;
         // A player our own reload built that never loaded a frame is not paused by the user: it is the
         // stuck "offline" player from #90 (paused at 0, readyState 0, ~50 s after an early reload).
         // The weJustPaused window below is only 10 s, so without this recovery stops for good.
@@ -3985,6 +4175,24 @@
         }
     }
     // Hook fetch() in the window scope to capture auth headers and modify player type requests
+    // Replay (VOD) ads are requested by the page, not stitched into the playlist, so failing these requests the way a
+    // network block would makes the player go on to the video. Live pages are never touched. From qrospars
+    // (ryanbr#265) and ryanbr 68.5.141. Opt-out: twitchAdSolutions_disableVodAdBlock=true.
+    function shouldBlockVodAdRequest(url, transport) {
+        let host;
+        try { host = new URL(String(url), 'https://www.twitch.tv').hostname; } catch { return false; }
+        if (!/(^|\.)(edge\.ads\.twitch\.tv|amazon-adsystem\.com)$/.test(host)) return false;
+        // Checked per request: Twitch changes pages without a page load. Embeds on other sites are player.twitch.tv/?video=v<id>.
+        const page = document.location;
+        if (!/^\/(videos\/\d+|[^/]+\/v\/\d+)/.test(page.pathname)
+            && !(page.hostname === 'player.twitch.tv' && /[?&]video=v?\d+/.test(page.search))) return false;
+        try { if (localStorage.getItem('twitchAdSolutions_disableVodAdBlock') === 'true') return false; } catch {}
+        const count = shouldBlockVodAdRequest.count = (shouldBlockVodAdRequest.count || 0) + 1;
+        if (count === 1 || count % 10 === 0) {
+            tasLog('[AD DEBUG] Blocked replay (VOD) ad request #' + count + ' (' + transport + ', ' + host + ')');
+        }
+        return true;
+    }
     function hookFetch() {
         tasLog('[AD DEBUG] Window fetch hook installed');
         let hasLoggedHeaders = false;
@@ -4056,6 +4264,7 @@
                     const csaiType = requestUrl.includes('bp=midroll') ? 'midroll' : requestUrl.includes('bp=preroll') ? 'preroll' : 'unknown';
                     countCsaiRequest(csaiType, 'fetch');
                 }
+                if (shouldBlockVodAdRequest(requestUrl, 'fetch')) return Promise.reject(new TypeError('Failed to fetch'));
             }
             return realFetch.apply(this, arguments);
         }, 'fetch');
@@ -4138,7 +4347,7 @@
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.57',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.58',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -4239,7 +4448,7 @@
                 }
             }
             if (data.playerType !== undefined) {
-                entry.playerType = ['popout', 'embed', 'site', 'site-IOS', 'channel_home_live', 'dashboard', 'mobile_web', 'autoplay'].includes(data.playerType) ? data.playerType : 'unknown';
+                entry.playerType = ['popout', 'embed', 'site', 'site-IOS', 'site-android', 'site-android+login', 'channel_home_live', 'dashboard', 'mobile_web', 'autoplay', 'picture-by-picture', 'picture-by-picture+login'].includes(data.playerType) ? data.playerType : 'unknown';
             }
             if (data.quality !== undefined) entry.quality = /^\d{1,5}x\d{1,5}$/.test(data.quality) ? data.quality : 'unknown';
             if (Number.isFinite(data.durationMs)) entry.durationMs = Math.min(60000, Math.max(0, data.durationMs));
@@ -4707,7 +4916,7 @@
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('vaft', '68.5.57');
+        initializeTASControls('vaft', '68.5.58');
         if (document.getElementById('seventv-extension')) {
             tasLog('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }
@@ -4850,6 +5059,14 @@
             LiveMarkerBreakEnd = false;
             tasLog('[AD DEBUG] LiveMarkerBreakEnd disabled via localStorage — a break ends when its leftover ad markers are gone');
         }
+        if (localStorage.getItem('twitchAdSolutions_extraBackupTypes') === 'false') {
+            ExtraBackupTypes = false;
+            tasLog('[AD DEBUG] ExtraBackupTypes disabled via localStorage — no Android or mini-player backups');
+        }
+        if (localStorage.getItem('twitchAdSolutions_replayDvrPlaylists') === 'false') {
+            ReplayDvrPlaylists = false;
+            tasLog('[AD DEBUG] ReplayDvrPlaylists disabled via localStorage — replays keep Twitch\'s ad-stitched playlists');
+        }
         if (localStorage.getItem('twitchAdSolutions_untrackedReload') === 'false') {
             UntrackedReload = false;
             tasLog('[AD DEBUG] UntrackedReload disabled via localStorage — no player reload when an unregistered playlist carries ads');
@@ -4894,6 +5111,10 @@
         if (typeof url === 'string' && url.includes('edge.ads.twitch.tv')) {
             const csaiType = url.includes('bp=midroll') ? 'midroll' : url.includes('bp=preroll') ? 'preroll' : 'unknown';
             countCsaiRequest(csaiType, 'xhr');
+        }
+        if (shouldBlockVodAdRequest(url, 'xhr')) {
+            // .invalid never resolves, so the request fails with an ordinary network error.
+            arguments[1] = 'https://blocked-vod-ad.invalid/';
         }
         return realXHROpen.apply(this, arguments);
     }, 'open');
