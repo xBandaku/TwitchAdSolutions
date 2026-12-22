@@ -208,6 +208,7 @@ for (const file of vaftFiles) {
     test('synthetic resilience: ' + file + ' tries the Android and mini-player backups before 360p', async () => {
         for (const [authorization, signedOut, option, extra] of [
             ['OAuth fixture', true, true, ['site-android+login', 'picture-by-picture+login']],
+            ['undefined', true, true, ['site-android', 'picture-by-picture']],
             [undefined, true, true, ['site-android', 'picture-by-picture']],
             ['OAuth fixture', false, true, ['site-android', 'picture-by-picture']],
             ['OAuth fixture', true, false, []]
@@ -305,7 +306,7 @@ for (const file of vaftFiles) {
             const { context } = harness(file, {
                 Date: class extends Date { static now() { return now; } },
                 setTimeout: (callback, delay) => { timers.push({ callback, delay }); return timers.length; }, clearTimeout: () => { timers.length = 0; },
-                document: { querySelector: selector => selector === '.content-overlay-gate' && state.gate ? {} : null },
+                document: { querySelector: selector => selector === '[data-a-target="player-overlay-content-gate"]' && state.gate ? {} : null },
                 navigator: { get onLine() { return state.online; } }, playerBufferState: {}
             });
             Object.defineProperty(context, 'iosSoftReload', { get: () => state.ios });

@@ -244,7 +244,8 @@ These functions are serialized with `.toString()` into the worker blob and **can
 ## Current state (2026-12-21)
 
 **v68.5.58 (unreleased)**
-- Ports from ryanbr (reviewed to 68.5.144) and Helli24 (to 68.24.0): Android and mini-player backups, replay (VOD) ad blocking, own `play_session_id` per backup, signed-in fallback on refused tokens, backup-to-backup numbering, hard codec-swap reload, error-screen reload. Synthetic tests only (`tests/upstream-ports.test.js`); the evidence is the other forks' field logs.
+- Ports from ryanbr (reviewed to 68.5.144) and Helli24 (to 68.24.0): Android and mini-player backups, replay (VOD) ad blocking, own `play_session_id` per backup, signed-in fallback on refused tokens, backup-to-backup numbering, hard codec-swap reload, error-screen reload. Confirmed live on 2026-12-21 (logged out, Chrome): `site` and `site-android` backups, live-marker backups, replay ad requests, error-screen reload. Synthetic only (`tests/upstream-ports.test.js`): signed-in backups, ad-stitched replays, refused tokens, leftover markers, HEVC/AV1 reload.
+- Twitch sends `Authorization: undefined` when logged out, so test for `OAuth ` instead of truthiness. Its error screen is `[data-a-target="player-overlay-content-gate"]`.
 
 **v68.5.57 (2026-12-10, PR 103, issue 90)** — latest release
 - vaft logs why a backup media playlist was rejected (size, URI lines, `#EXT` tag names, a non-HLS prefix or the HTTP status), once per type and shape per break. Diagnostics only: the #90 segmentless backup playlists did not reproduce on 2026-12-10 (signed-out probe of all 8 types on streamerhouse got full playlists; a live Chrome run of 68.5.56 recovered cleanly from an all-ad-laden break).

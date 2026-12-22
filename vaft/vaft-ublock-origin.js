@@ -2642,7 +2642,8 @@ twitch-videoad.js text/javascript
     // they are requested signed in when the viewer is.
     function getExtraBackupTypes(signedOutSearch) {
         if (!ExtraBackupTypes) return [];
-        const login = signedOutSearch && AuthorizationHeader ? '+login' : '';
+        // Twitch sends the literal header 'undefined' for a logged-out viewer.
+        const login = signedOutSearch && /^OAuth /.test(AuthorizationHeader) ? '+login' : '';
         return ['site-android' + login, ...(PreferLowQualityBackup ? ['picture-by-picture' + login] : [])];
     }
     function getAccessToken(channelName, candidate, timeout, signedOut = BackupTokensSignedOut === true) {
@@ -3531,7 +3532,7 @@ twitch-videoad.js text/javascript
     function checkPlayerErrorScreen() {
         // On iOS a reloaded player needs a tap to start, as the error screen does.
         if (iosSoftReload || navigator.onLine === false || Date.now() - (checkPlayerErrorScreen.reloadedAt || 0) < 300000) return;
-        if (!document.querySelector('.content-overlay-gate') || getPlayerAndState()?.player?.getState?.() === 'Playing') return;
+        if (!document.querySelector('[data-a-target="player-overlay-content-gate"]') || getPlayerAndState()?.player?.getState?.() === 'Playing') return;
         checkPlayerErrorScreen.reloadedAt = Date.now();
         // The error stops the video, which looks like a pause; only a pause with real input is the viewer's.
         if (playerBufferState.pauseIntentSource === 'inferred') {
