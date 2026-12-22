@@ -474,6 +474,7 @@ for (const script of scripts) {
                         try {
                             const results = [];
                             BackupPlayerTypes = [];
+                            ExtraBackupTypes = false;
                             PreferLowQualityBackup = false;
                             for (const sticky of [false, true]) {
                                 AdSegmentCache.clear();
@@ -999,6 +1000,7 @@ for (const file of ['vaft/vaft.user.js', 'vaft/vaft-ublock-origin.js',
                 (async () => {
                     try {
                         if (typeof BackupPlayerTypes !== 'undefined') BackupPlayerTypes = [];
+                        if (typeof ExtraBackupTypes !== 'undefined') ExtraBackupTypes = false;
                         if (typeof PreferLowQualityBackup !== 'undefined') PreferLowQualityBackup = false;
                         if (typeof OPT_BACKUP_PLAYER_TYPES !== 'undefined') OPT_BACKUP_PLAYER_TYPES = [];
                         const cache = createStreamInfo('fixture-channel', '', '');

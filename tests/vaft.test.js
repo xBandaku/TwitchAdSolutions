@@ -513,6 +513,22 @@ for (const file of files) {
         assert.equal(await h.context.doTwitchPlayerTask.latestRecovery.promise, false);
     });
 
+    test('synthetic resilience: ' + file + ' hard-reloads a paused player for the error screen only (ryanbr 68.5.138)', () => {
+        for (const kind of ['early', 'player-error']) {
+            const h = recoveryHarness(file);
+            h.current.player.video.paused = true;
+            h.context.doTwitchPlayerTask(false, true, kind);
+            assert.deepEqual(h.reloads.map(reload => reload.isNewMediaPlayerInstance), kind === 'early' ? [] : [true], kind);
+        }
+        const h = recoveryHarness(file);
+        h.context.playerBufferState.userPauseIntent = true;
+        h.context.doTwitchPlayerTask(false, true, 'player-error');
+        assert.equal(h.reloads.length, 0, 'a pause by the viewer is kept');
+        const swap = recoveryHarness(file);
+        swap.context.doTwitchPlayerTask(false, true, 'codec-swap');
+        assert.deepEqual({ ...swap.reloads[0] }, { isNewMediaPlayerInstance: true, refreshAccessToken: true });
+    });
+
     test('synthetic resilience: ' + file + ' preserves a wrapper-confirmed pause without an intent event', () => {
         const h = recoveryHarness(file);
         h.current.player.video.paused = true;
@@ -703,6 +719,7 @@ for (const file of files) {
             for (const [cacheSize, threshold, expected] of [[0, 3, 2], [3, 3, 1], [0, 0, 0]]) {
                 const { context, messages } = harness(file);
                 context.BackupPlayerTypes = [];
+                context.ExtraBackupTypes = false;
                 context.PreferLowQualityBackup = false;
                 context.EarlyReloadPollThreshold = threshold;
                 const { url, stream } = registerStream(context, {
@@ -741,6 +758,7 @@ for (const file of files) {
     const staleCachedM3U8 = '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:100\n#EXTINF:2.000,live\nhttps://fixture.invalid/cached-live.ts\n';
     const pollAllStripped = async (context, url) => {
         context.BackupPlayerTypes = [];
+        context.ExtraBackupTypes = false;
         context.PreferLowQualityBackup = false;
         context.EarlyReloadPollThreshold = 0;
         return context.processM3U8(url, staleAds, null);
@@ -750,6 +768,7 @@ for (const file of files) {
         const filling = harness(file);
         const { url: fillUrl, stream: filledStream } = registerStream(filling.context);
         filling.context.BackupPlayerTypes = [];
+        filling.context.ExtraBackupTypes = false;
         filling.context.PreferLowQualityBackup = false;
         await filling.context.processM3U8(fillUrl, staleMixed, null);
         assert.ok(filledStream.RecoverySegments.length > 0, 'a partially stripped break poll should cache live segments');

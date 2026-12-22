@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (video-swap-new)
 // @namespace    https://github.com/ryanbr/TwitchAdSolutions
-// @version      1.102
+// @version      1.103
 // @updateURL    https://github.com/xBandaku/TwitchAdSolutions/raw/master/video-swap-new/video-swap-new.user.js
 // @downloadURL  https://github.com/xBandaku/TwitchAdSolutions/raw/master/video-swap-new/video-swap-new.user.js
 // @description  Multiple solutions for blocking Twitch ads (video-swap-new)
@@ -47,7 +47,7 @@
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 70;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 71;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'userscript';
     console.log('[AD DEBUG] TwitchAdSolutions video-swap-new v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
@@ -300,7 +300,7 @@
                     ${updateAdblockBannerForStream.toString()}
                     ${pruneStreamInfos.toString()}
                     ${createStreamInfo.toString()}
-                    const workerString = getWasmWorkerJs('${twitchBlobUrl.replaceAll("'", "%27")}');
+                    const workerString = getWasmWorkerJs(${JSON.stringify(String(twitchBlobUrl))});
                     declareOptions(self);
                     if (!self.__tasPruneInterval) {
                         self.__tasPruneInterval = setInterval(pruneStreamInfos, 5 * 60 * 1000);
@@ -556,6 +556,11 @@
                         const urlInfo = new URL('https://usher.ttvnw.net/api/' + (V2API ? 'v2/' : '') + 'channel/hls/' + streamInfo.ChannelName + '.m3u8' + streamInfo.UsherParams);
                         urlInfo.searchParams.set('sig', spat.signature);
                         urlInfo.searchParams.set('token', spat.value);
+                        // The page's play_session_id ties a backup to the page's session and its ad decision, so every backup gets its
+                        // own. Only replaced when the page sent one. From ryanbr 68.5.137/140 (idea: TTV-AB 36.0.0).
+                        if (urlInfo.searchParams.has('play_session_id')) {
+                            urlInfo.searchParams.set('play_session_id', Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join(''));
+                        }
                         const backupMaster = await fetchOptionalPlaylist('master', realFetch, urlInfo.href, signal);
                         if (backupMaster && backupMaster.status !== 200) {
                             console.log('[AD DEBUG] Usher HTTP ' + backupMaster.status + ' for ' + playerType);
@@ -1422,6 +1427,24 @@
             clearTimeout(timeoutId);
         }
     }
+    // Replay (VOD) ads are requested by the page, not stitched into the playlist, so failing these requests the way a
+    // network block would makes the player go on to the video. Live pages are never touched. From qrospars
+    // (ryanbr#265) and ryanbr 68.5.141. Opt-out: twitchAdSolutions_disableVodAdBlock=true.
+    function shouldBlockVodAdRequest(url, transport) {
+        let host;
+        try { host = new URL(String(url), 'https://www.twitch.tv').hostname; } catch { return false; }
+        if (!/(^|\.)(edge\.ads\.twitch\.tv|amazon-adsystem\.com)$/.test(host)) return false;
+        // Checked per request: Twitch changes pages without a page load. Embeds on other sites are player.twitch.tv/?video=v<id>.
+        const page = document.location;
+        if (!/^\/(videos\/\d+|[^/]+\/v\/\d+)/.test(page.pathname)
+            && !(page.hostname === 'player.twitch.tv' && /[?&]video=v?\d+/.test(page.search))) return false;
+        try { if (localStorage.getItem('twitchAdSolutions_disableVodAdBlock') === 'true') return false; } catch {}
+        const count = shouldBlockVodAdRequest.count = (shouldBlockVodAdRequest.count || 0) + 1;
+        if (count === 1 || count % 10 === 0) {
+            console.log('[AD DEBUG] Blocked replay (VOD) ad request #' + count + ' (' + transport + ', ' + host + ')');
+        }
+        return true;
+    }
     function hookFetch() {
         console.log('[AD DEBUG] Window fetch hook installed');
         let hasLoggedHeaders = false;
@@ -1490,6 +1513,7 @@
                         console.log('[AD DEBUG] CSAI ad request detected — type: ' + csaiType + ' (client-side ad insertion, not blockable via m3u8)');
                     }
                 }
+                if (shouldBlockVodAdRequest(requestUrl, 'fetch')) return Promise.reject(new TypeError('Failed to fetch'));
             }
             return realFetch.apply(this, arguments);
         }, 'fetch');
@@ -1794,7 +1818,7 @@
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'video-swap-new', version: '1.102',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'video-swap-new', version: '1.103',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -2292,7 +2316,7 @@
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('video-swap-new', '1.102');
+        initializeTASControls('video-swap-new', '1.103');
         if (document.getElementById('seventv-extension')) {
             console.log('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }
@@ -2409,6 +2433,10 @@
                 loggedCsaiTypes.add(xhrKey);
                 console.log('[AD DEBUG] CSAI ad request (XHR) detected — type: ' + csaiType);
             }
+        }
+        if (shouldBlockVodAdRequest(url, 'xhr')) {
+            // .invalid never resolves, so the request fails with an ordinary network error.
+            arguments[1] = 'https://blocked-vod-ad.invalid/';
         }
         return realXHROpen.apply(this, arguments);
     }, 'open');
