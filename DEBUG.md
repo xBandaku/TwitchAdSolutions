@@ -30,7 +30,7 @@
 ### ✅ Startup (should appear on every page load)
 
 ```
-[AD DEBUG] TwitchAdSolutions vaft v44 loading
+[AD DEBUG] TwitchAdSolutions vaft v143 loading
 [AD DEBUG] Config: ReloadPlayerAfterAd = true, ForceAccessTokenPlayerType = popout, PinBackupPlayerType = true
 [AD DEBUG] Window fetch hook installed
 [AD DEBUG] GQL headers captured — DeviceId: yes, Auth: yes, Integrity: no
@@ -44,9 +44,9 @@
 ### ✅ Normal ad break: ad-free backup, nothing stripped
 
 ```
-[AD DEBUG] Ad detected — type: midroll, channel: <channel>, signifiers: stitched, stitched-ad, X-TV-TWITCH-AD
-Blocking midroll ads (embed) — backup found in 137ms
-Finished blocking ads — stripped 0 ad segments
+[AD DEBUG] Ad detected — type: midroll, channel: <channel>, pod: 1 ad(s) (~30s expected), signifiers: stitched, stitched-ad, X-TV-TWITCH-AD
+[AD DEBUG] Blocking midroll ads (embed) — backup found in 137ms
+[AD DEBUG] Finished blocking ads — stripped 0 ad segments, duration: 32s
 [AD DEBUG] No ad segments stripped — the embed backup covered the break
 [AD DEBUG] End-of-break reload: embed — flushing MediaSource to prevent A/V desync accumulation
 [AD DEBUG] Reloading Twitch player (hard, attempt 1/2)
@@ -60,12 +60,11 @@ The backup stream had no ads, so nothing was stripped. The player reloads once a
 ### ✅ Normal ad break: SSAI, segments stripped
 
 ```
-[AD DEBUG] Ad detected — type: midroll, channel: <channel>, signifiers: stitched, stitched-ad, X-TV-TWITCH-AD
-Blocking midroll ads (embed) — backup found in 773ms
+[AD DEBUG] Ad detected — type: midroll, channel: <channel>, pod: 1 ad(s) (~30s expected), signifiers: stitched, stitched-ad, X-TV-TWITCH-AD
+[AD DEBUG] Blocking midroll ads (embed) — backup found in 773ms
 [AD DEBUG] All segments stripped — restoring 1 recovery segments
-Finished blocking ads — stripped 16 ad segments
-Reloading Twitch player
-[AD DEBUG] Post-reload live drift correction: 2.9s behind
+[AD DEBUG] Finished blocking ads — stripped 16 ad segments, duration: 32s
+[AD DEBUG] Reloading Twitch player (hard, attempt 1/2)
 [AD DEBUG] Drift correction: catching up at 1.1x
 [AD DEBUG] Drift correction complete — resumed normal playback speed
 ```
@@ -75,9 +74,9 @@ Real ad segments were removed. The player reloads after the ad break and catches
 ### ⭐ CSAI fast path: no backup switch
 
 ```
-[AD DEBUG] Ad detected — type: midroll, channel: <channel>, signifiers: stitched, stitched-ad, X-TV-TWITCH-AD
+[AD DEBUG] Ad detected — type: midroll, channel: <channel>, pod: 1 ad(s) (~30s expected), signifiers: stitched, stitched-ad, X-TV-TWITCH-AD
 [AD DEBUG] CSAI fast path — all segments live, skipping backup search
-Finished blocking ads — stripped 0 ad segments
+[AD DEBUG] Finished blocking ads — stripped 0 ad segments, duration: 32s
 [AD DEBUG] CSAI-only ad break (stripped 0) — clearing backup without player action
 ```
 
@@ -120,8 +119,9 @@ Best case: no backup stream switch and no rebuffer gap. The main stream plays un
 |---|---|
 | `Access token HTTP 403 for embed (integrity: missing)` | Twitch may be enforcing Client-Integrity. Report this issue |
 | `Access token HTTP 403 for embed (integrity: present)` | Twitch rejected the token despite having integrity. Report this |
-| `Usher HTTP 403 for embed` | Twitch rejected the stream URL request |
-| `GQL response format changed — missing data.streamPlaybackAccessToken` | Twitch changed their API. Script needs updating |
+| `No valid backup master playlist for embed (HTTP 403)` | Twitch rejected the stream URL request |
+| `No valid backup media playlist for embed (...)` | The backup returned nothing playable. The part in brackets gives the reason |
+| `GQL response missing streamPlaybackAccessToken for embed` | Twitch answered without a token. If every type logs this, Twitch may have changed its API |
 | `FetchRequest timed out` | GQL request took >15s. Network issue or Twitch outage |
 
 ---
@@ -162,4 +162,4 @@ localStorage.setItem('twitchAdSolutions_hideAdOverlay', 'true');
 ```
 
 > [!IMPORTANT]
-> Refresh the page after changing settings. The full settings table is in the [README](README.md#settings).
+> Refresh the page after changing settings. Most of these are also in the settings panel, and the [README](README.md#settings) lists every key.

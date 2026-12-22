@@ -19,7 +19,7 @@
 |---|---|---|
 | Git | any recent | Clone the repo |
 | Node.js + npm | **24** (or 22) | Tests, lint, packaging |
-| Python 3 | any 3.x | Discord notify script, `test:package` (standard library only) |
+| Python 3 | any 3.x | Discord notify script and the release-archive test in `npm test` (standard library only) |
 | Playwright browsers | installed by npm | Offline browser fixtures (Chromium, Firefox, WebKit) |
 
 ---

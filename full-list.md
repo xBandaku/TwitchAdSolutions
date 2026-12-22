@@ -9,8 +9,6 @@
 3. [Web browser scripts (userscript)](#web-browser-scripts-userscript)
 4. [Applications / third party websites](#applications--third-party-websites)
 5. [Proxy issues](#proxy-issues)
-6. [Unmaintained: extensions](#web-browser-extensions-unmaintained)
-7. [Unmaintained: userscripts](#web-browser-scripts-userscript-unmaintained)
 
 ---
 
@@ -70,22 +68,3 @@
 > Proxy solutions can have downtime, and you'll either see ads or **error 2000**. This isn't Twitch retaliating.
 
 **Buffering at higher resolutions** happens because traffic comes from a Twitch server closest to the initial m3u8 proxy request. The only solution is asking the proxy maintainer to add a proxy in a country closer to you. If they won't, you'll need to use a lower resolution or a different ad blocking solution. A VPN might also be a better solution for you.
-
----
-
-## Web browser extensions (unmaintained)
-
-| Name | Links | How it works |
-|---|---|---|
-| **TTV LOL** | [chrome](https://chrome.google.com/webstore/detail/ttv-lol/ofbbahodfeppoklmgjiokgfdgcndngjm) · [code](https://github.com/TTV-LOL/extensions) | Uses a proxy on the main m3u8 file to get a stream without ads. |
-| **Video Ad-Block, for Twitch** (fork) | [code](https://github.com/cleanlock/VideoAdBlockForTwitch) | Replaces ad segments with ad-free segments. Opt-in proxy fallback during ad segments when the ad-free stream fails locally. Adblocker warning when all methods fail. |
-| **ttv_adEraser** | [chrome](https://chrome.google.com/webstore/detail/ttv-aderaser/pjnopimdnmhiaanhjfficogijajbhjnc) · [firefox (manual install)](https://github.com/LeonHeidelbach/ttv_adEraser#mozilla-firefox) · [code](https://github.com/LeonHeidelbach/ttv_adEraser) | Switches to the `embed` player when there's ads. May display a purple screen if both ads and purple screen show at the same time. |
-| **ttv-tools** | [firefox (manual install)](https://github.com/Nerixyz/ttv-tools/releases) · [code](https://github.com/Nerixyz/ttv-tools) | Removes ad segments (no playback until ad-free stream). |
-
----
-
-## Web browser scripts (userscript) (unmaintained)
-
-| Name | Links | How it works |
-|---|---|---|
-| **Twitch refresh on advert** | [greasyfork](https://greasyfork.org/en/scripts/415412-twitch-refresh-on-advert/code) | Reloads the player (or page) when it detects the ad banner in DOM. |

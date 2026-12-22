@@ -33,7 +33,7 @@
 | Area | Details |
 |---|---|
 | **Shipped code** | Plain browser JavaScript (ES2022). No build step, no bundler. Each script ships exactly as committed; install/update URLs point at `raw/master`. |
-| **Dev tooling only** | Node 22/24, npm, ESLint 10 (+ `eslint-suppressions.json` baseline), Playwright 1.65 (Chromium/Firefox/WebKit), acorn (AST checks), Python 3 (Discord notify script + `test:package`). |
+| **Dev tooling only** | Node 22/24, npm, ESLint 10 (+ `eslint-suppressions.json` baseline), Playwright 1.66 (Chromium/Firefox/WebKit), acorn (AST checks), Python 3 (Discord notify script + the release-archive test in `npm test`). |
 
 ---
 
@@ -91,7 +91,7 @@ npm run test:captured             # also: test:resilience, test:project
 ```bash
 npx playwright install            # once
 npm run test:browser [-- --project=chromium]
-npm run test:package              # writes release-artifact/ + SHA256SUMS (needs a real python on PATH)
+npm run test:package              # writes release-artifact/ + SHA256SUMS
 ```
 
 **Live capture, regression and perf**
@@ -233,7 +233,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 ## Gotchas
 
 - 🔗 **Synced pairs:** editing one file of a pair without the other fails `npm test`. Adding or removing a shipped script means updating `tests/scripts.js` (lint, packaging and sync tests all read it).
-- 🐍 **Python:** `test:package` fails on hosts that only have the Windows Store `python` alias.
+- 🐍 **Python:** `npm test` fails on hosts that only have the Windows Store `python` alias, because `tests/release-workflow.test.js` runs `python`.
 - 🚀 **Release:** `workflow_dispatch` on `release.yml`, with `dry_run` defaulting to true. Jobs: `build` (read-only, runs all checks) → `publish` (write, skipped on dry run) → `announce`. Actions are pinned to commit SHAs. It reads the version from `vaft/vaft.user.js` (`x.y.z` only) and the notes from the matching or `Unreleased` CHANGELOG section.
 - 🧪 **CI browsers:** `install-browsers.sh` installs apt deps every run (can't be cached cleanly) and only the Chromium headless shell. validate.yml caches `~/.cache/ms-playwright` per browser on the lockfile hash; release.yml deliberately uses no cache. Install steps have a 15-minute step timeout. The script adds `archive.ubuntu.com` when a runner image has no Ubuntu apt source (seen on AWS-hosted ubuntu-26.04), and runs `install-deps` under `sudo timeout` so a stalled apt-get is actually killed before the retry.
 - 👻 **Hidden pages:** Playwright can't test them (it reports pages as visible). Use `live:background`, which drives Chrome over CDP. Chrome counts a fully covered window as hidden and opens automatic PiP when a playing tab is hidden; `--no-auto-pip` is best effort.
@@ -266,20 +266,9 @@ These functions are serialized with `.toString()` into the worker blob and **can
 - While every backup type carries ads, vaft no longer hard-reloads a frozen ad backup mid-break, and logs the last-resort fallback once per break. **Confirmed live** on streamerhouse.
 - `live:background` gained `--skip-breaks`.
 
-**Recent history**
-
-| Version | Summary |
-|---|---|
-| v68.5.50–52 (2026-12-05/06) | Ad-signifier metadata fix, upstream playback hardening (incl. 148 captured playlist polls), recovery options in the settings panel, CodeQL advanced setup. |
-| v68.5.49 (2026-11-26) | vaft skips the post-break video-wedge check while hidden with no PiP window. |
-| v68.5.48 (PR 76, issue 74) | vaft defers player reloads and pause/play while hidden; confirmed live that 68.5.47 still stalled via auto-PiP pause/play. |
-| v68.5.47 (issue 74) | Hidden-tab reloads keep the playing player (soft, token refreshed); position-jump drift check subtracts elapsed time. |
-| v68.5.46 (PR 73) | vaft adds `[AD DEBUG]` console lines to the bug report. |
-| v68.5.45 (PR 72) | vaft ports from the Helli24 fork. |
-| v68.5.44 (PRs 65–69) | Sync guard tests, video-swap-new audio-only backup merge fix, vaft post-reload pinned-backup probe fix. PR 70 later split the release workflow into read-only `build` and write-only `publish`, with SHA-pinned actions. |
+Older versions are in `CHANGELOG.md`.
 
 **Decisions**
-- ✅ Dependabot PRs cleared 2026-12-09: #57 (Playwright 1.65.1), #88 (setup-node 7.2.0, action-gh-release 3.0.5), #89 (Playwright 1.65.2, globals 17.15.0).
 - ✅ Keep `@updateURL` / `@downloadURL` and README install links on `raw/master`, not release asset links.
 - ✅ The "Violentmonkey test" copy (`vaft/vaft-violentmonkey.user.js`) was removed with its test-harness entries; Violentmonkey users install `vaft/vaft.user.js`.
 - 💭 Suggested, not done: branch protection "include administrators" (owner's setting).
