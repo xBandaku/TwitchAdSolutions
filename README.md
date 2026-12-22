@@ -33,6 +33,8 @@
 | video-swap-new | [Install](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/video-swap-new/video-swap-new.user.js) | [Resource URL](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/video-swap-new/video-swap-new-ublock-origin.js) | vaft misbehaves for you. It uses a different backup-stream implementation. |
 | twitch-brave-fix | [Install](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/twitch-brave-fix.user.js) | [Resource URL](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/twitch-brave-fix-ublock-origin.js) | You use Brave. Add it next to vaft or video-swap-new, not instead of them. |
 
+A third script, [strip](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/strip/strip.user.js), only removes ad segments and never switches streams, so playback stops until the break ends. It is userscript only and has no settings panel.
+
 > [!NOTE]
 > Playback can pause briefly or drop to 360p while an ad break runs. vaft tries to restore full quality when the break ends.
 
@@ -85,7 +87,8 @@ vaft puts its extra options under **Advanced recovery settings**. One of them, *
 
 ### Diagnostics
 
-Turn on **Show backup and recovery status** to see the active backup type, resolution, worker hook status and latest recovery request on the player. **Playback timeline** lists recent events. **Export diagnostics** saves the local event log, and **Generate bug report** fills in an issue template; in vaft it includes recent `[AD DEBUG]` console lines with channel names, URLs and tokens redacted. 
+Turn on **Show backup and recovery status** to see the active backup type, resolution, worker hook status and latest recovery request on the player. **Playback timeline** lists recent events. **Export diagnostics** saves the local event log, and **Generate bug report** fills in an issue template; in vaft it includes recent `[AD DEBUG]` console lines with channel names, URLs and tokens redacted.
+
 > [!NOTE]
 > Nothing is sent anywhere until you submit it yourself, so read it first.
 
@@ -105,7 +108,7 @@ localStorage.removeItem('twitchAdSolutions_hideAdOverlay');        // back to de
 
 | Key | Default | Effect |
 | --- | --- | --- |
-| `playerType` | `popout` | Player type for token requests: `popout`, `embed`, `site`, `mobile_web` or `autoplay`. `autoplay` can cap quality at 360p. |
+| `playerType` | `popout` | Player type for token requests: `popout`, `embed`, `site`, `mobile_web` or `autoplay`. `autoplay` can cap quality at 360p. Also works in strip, where the default is `site`. |
 | `reloadPlayerAfterAd` | `true` | Reload the player after ads. `false` prefers pause/play, though required recovery reloads still run. |
 | `pinBackupPlayerType` | vaft `true`, video-swap-new `false` | Remember the backup type that worked last. `autoplay` is never pinned. |
 | `hideAdOverlay` | `false` | Hide the "Blocking ads" banner. |

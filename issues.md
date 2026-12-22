@@ -8,7 +8,7 @@
 - [Neither script works](#neither-script-works)
 - [Streams sometimes appear offline when ads occur](#streams-sometimes-appear-offline-when-ads-occur)
 - [The player shows a loading wheel for a long time](#the-player-shows-a-loading-wheel-for-a-long-time)
-- [The script don't work on mobile (m.twitch.tv)](#the-script-dont-work-on-mobile-mtwitchtv)
+- [The scripts don't work on mobile (m.twitch.tv)](#the-scripts-dont-work-on-mobile-mtwitchtv)
 - [Long black screen during ads](#long-black-screen-during-ads)
 
 **Per script**
@@ -59,7 +59,7 @@ This needs to be fixed, but the exact cause is currently unknown. [Open a bug re
 
 ---
 
-## The script don't work on mobile (m.twitch.tv)
+## The scripts don't work on mobile (m.twitch.tv)
 
 There are no plans to implement the scripts on m.twitch.tv, but there are other solutions that block ads on Twitch for mobile. See [the solution list](full-list.md).
 
@@ -84,19 +84,16 @@ If you open a stream while a preroll is playing and every backup player type als
 
 **Why:** the script forces the player to consume multiple different m3u8 files during ads, and that confuses the player. Simply pressing pause/play often fixes it.
 
-The script is configured to do this automatically for you:
+`vaft` does this for you, and reloads the player when pause/play is not enough.
 
-https://github.com/pixeltris/TwitchAdSolutions/blob/9cae451c04a9a94859da7de19c367b58afdd95bc/vaft/vaft.user.js#L49-L54
-
-**Tuning**
+**Settings to try** (in **Ad blocker settings** or as [`localStorage` keys](README.md#settings))
 
 | Symptom | What to change |
 |---|---|
-| It triggers but still freezes | Set `PlayerBufferingDoPlayerReload` to `true`. Player reloads generally have fewer problems. |
-| It triggers when the player is genuinely buffering | Adjust `PlayerBufferingDelay` / `PlayerBufferingSameStateCount`. |
-| It triggers too frequently | Increase `PlayerBufferingMinRepeatDelay`. Decrease it if it triggers, freezes, then waits a long time to re-trigger. |
-| You want to fix buffering manually yourself | Set `PlayerBufferingFix` to `false`. |
-| Freezing when entering ads | Setting `AlwaysReloadPlayerOnAd` to `true` may help. |
+| Playback stays broken after `vaft` has already reloaded once | Set `pageRefreshFallback` to `true` to refresh the page after two failed resets. |
+| The player reloads too often | Raise `reloadCooldownSeconds` (default `30`). |
+
+The buffer monitor's own timing is set by the `PlayerBuffering...` constants near the top of the script. Edits there are lost when the script updates.
 
 ---
 
