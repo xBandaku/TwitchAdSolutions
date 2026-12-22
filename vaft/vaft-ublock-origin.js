@@ -1987,6 +1987,13 @@ twitch-videoad.js text/javascript
             // available while guaranteeing a clean backup for heavy SSAI breaks.
             const signedOutSearch = BackupTokensSignedOut === true && !streamInfo.SignedInBackupFallback;
             const playerTypesToTry = [...BackupPlayerTypes, ...getExtraBackupTypes(signedOutSearch), ...(PreferLowQualityBackup ? ['autoplay'] : [])];
+            // Signed in, the mini player was clean in 11 of 11 live prerolls (2026-12-21) while every web type tried had ads, and trying
+            // those first took about 5s to show a picture instead of 2s. Midrolls keep the source-quality types first, and so
+            // does a pinned type below.
+            if (!streamInfo.IsMidroll && /^OAuth /.test(AuthorizationHeader)) {
+                const miniPlayerIndex = playerTypesToTry.findIndex(type => type.startsWith('picture-by-picture'));
+                if (miniPlayerIndex > 0) playerTypesToTry.unshift(...playerTypesToTry.splice(miniPlayerIndex, 1));
+            }
             if (streamInfo.PinnedBackupPlayerType) {
                 const pinnedIndex = playerTypesToTry.indexOf(streamInfo.PinnedBackupPlayerType);
                 if (pinnedIndex > 0) {

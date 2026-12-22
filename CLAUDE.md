@@ -166,7 +166,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 - `earlyReloadPollThreshold` defaults to **3** in vaft and **5** in video-swap-new.
 
 ### Backup player types
-- **vaft:** `site`, `site-IOS` (site token on platform ios, usher `player_type=site`), `channel_home_live`, `dashboard`, `popout`, `mobile_web`, `embed`. Backup tokens are requested signed out by default (`backupTokensSignedOut`). After those come `site-android` and `picture-by-picture` (360p, never pinned; `extraBackupTypes`), with a `+login` suffix when they use a signed-in token in a signed-out search.
+- **vaft:** `site`, `site-IOS` (site token on platform ios, usher `player_type=site`), `channel_home_live`, `dashboard`, `popout`, `mobile_web`, `embed`. Backup tokens are requested signed out by default (`backupTokensSignedOut`). After those come `site-android` and `picture-by-picture` (360p, never pinned; `extraBackupTypes`; tried first in signed-in prerolls unless a type is pinned), with a `+login` suffix when they use a signed-in token in a signed-out search.
 - **video-swap-new:** `embed`, `popout`, `mobile_web`
 - `autoplay` (360p) is only a last-resort / fast-path backup in vaft and is **never pinned**.
 

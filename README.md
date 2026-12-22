@@ -125,7 +125,7 @@ localStorage.removeItem('twitchAdSolutions_hideAdOverlay');        // back to de
 | `alignBackupSequence` | `true` | Number backup segments to match the live stream so the player does not skip them. |
 | `keepBackupSessions` | `true` | Reuse a backup session that still has ads for up to 60 s instead of requesting a new preroll on every poll. |
 | `backupTokensSignedOut` | `true` | Request backup tokens as a signed-out viewer so backups do not inherit your account's ad break. Your own stream stays signed in. If signed-out backups are refused or return no usable playlist, vaft switches to signed-in backups for that stream. |
-| `extraBackupTypes` | `true` | When every web backup has ads, also try the Android app's stream and the 360p mini player. They use your account's token when you are logged in. |
+| `extraBackupTypes` | `true` | When every web backup has ads, also try the Android app's stream and the 360p mini player. They use your account's token when you are logged in, and the mini player is then tried first when you open a stream into an ad. |
 | `replayDvrPlaylists` | `true` | Play a replay's plain files when Twitch sends one with ads stitched into the video. |
 | `liveMarkerBreakEnd` | `true` | End a break as soon as Twitch marks the stream live again, instead of waiting 20-30 s for old ad markers to leave the playlist. |
 | `untrackedReload` | `true` | Reload the player, up to twice in 10 minutes, when an untracked live playlist carries ads. |

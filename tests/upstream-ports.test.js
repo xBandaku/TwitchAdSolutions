@@ -9,6 +9,7 @@ const allFiles = [...vaftFiles, ...swapFiles, 'strip/strip.user.js'];
 
 const clean = '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:100\n#EXTINF:2.000,live\nhttps://fixture.invalid/live.ts\n';
 const markedLive = clean.replace('#EXT-X-TARGETDURATION', '#EXT-X-DATERANGE:CLASS="twitch-stitched-ad"\n#EXT-X-TARGETDURATION');
+const midroll = markedLive.replace('CLASS="twitch-stitched-ad"', 'CLASS="twitch-stitched-ad",X-TV-TWITCH-AD-ROLL-TYPE="MIDROLL"');
 const nativeUrl = 'https://fixture.invalid/native.m3u8';
 
 function harness(file, bindings = {}) {
@@ -205,6 +206,31 @@ for (const file of vaftFiles) {
         }
     });
 
+    test('synthetic resilience: ' + file + ' tries the mini player first in a signed-in preroll', async () => {
+        for (const [name, authorization, native, settings, first] of [
+            ['preroll', 'OAuth fixture', markedLive, {}, 'picture-by-picture+login'],
+            ['preroll with signed-in backups', 'OAuth fixture', markedLive, { BackupTokensSignedOut: false }, 'picture-by-picture'],
+            ['midroll', 'OAuth fixture', midroll, {}, 'site'],
+            ['logged out', 'undefined', markedLive, {}, 'site'],
+            ['extra types off', 'OAuth fixture', markedLive, { ExtraBackupTypes: false }, 'site'],
+            ['360p off', 'OAuth fixture', markedLive, { PreferLowQualityBackup: false }, 'site']
+        ]) {
+            const { context } = harness(file);
+            Object.assign(context, { AuthorizationHeader: authorization }, settings);
+            const stream = registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+            const { requests, realFetch } = backups(context, () => clean);
+            await context.processM3U8(nativeUrl, native, realFetch);
+            assert.deepEqual(requests.map(request => request.type), [first], name);
+            assert.equal(stream.ActiveBackupPlayerType, first, name);
+        }
+        const { context } = harness(file);
+        context.AuthorizationHeader = 'OAuth fixture';
+        registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true, PinnedBackupPlayerType: 'popout' });
+        const { requests, realFetch } = backups(context, () => clean);
+        await context.processM3U8(nativeUrl, markedLive, realFetch);
+        assert.deepEqual(requests.map(request => request.type), ['popout'], 'a pinned type goes first');
+    });
+
     test('synthetic resilience: ' + file + ' tries the Android and mini-player backups before 360p', async () => {
         for (const [authorization, signedOut, option, extra] of [
             ['OAuth fixture', true, true, ['site-android+login', 'picture-by-picture+login']],
@@ -217,7 +243,7 @@ for (const file of vaftFiles) {
             Object.assign(context, { AuthorizationHeader: authorization, BackupTokensSignedOut: signedOut, ExtraBackupTypes: option });
             const stream = registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true });
             const { requests, realFetch } = backups(context, () => markedLive);
-            await context.processM3U8(nativeUrl, markedLive, realFetch);
+            await context.processM3U8(nativeUrl, midroll, realFetch);
             assert.deepEqual(requests.slice(7).map(request => request.type), [...extra, 'autoplay']);
             assert.ok(requests.every(request => request.signedOut === (signedOut && !request.type.endsWith('+login'))));
             assert.equal(stream.AllBackupsAdLaden, true);
@@ -227,7 +253,7 @@ for (const file of vaftFiles) {
             context.AuthorizationHeader = 'OAuth fixture';
             const stream = registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true });
             const { ushers, realFetch } = backups(context, name => name === type ? clean : markedLive);
-            await context.processM3U8(nativeUrl, markedLive, realFetch);
+            await context.processM3U8(nativeUrl, midroll, realFetch);
             assert.equal(stream.ActiveBackupPlayerType, type);
             assert.equal(stream.PinnedBackupPlayerType, type.startsWith('site') ? type : null, 'the 360p mini player is never pinned');
             assert.equal(ushers.at(-1).searchParams.get('player_type'), type.startsWith('site') ? 'site' : null);
