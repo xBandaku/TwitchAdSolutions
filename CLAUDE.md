@@ -21,7 +21,7 @@
 6. [Evidence rules](#evidence-rules)
 7. [vaft behaviour worth knowing](#vaft-behaviour-worth-knowing)
 8. [Gotchas](#gotchas)
-9. [Current state](#current-state-2026-12-10)
+9. [Current state](#current-state-2026-12-21)
 10. [Keeping docs in sync](#keeping-docs-in-sync)
 11. [Git and PRs](#git-and-prs)
 12. [Agent skills](#agent-skills)
@@ -114,12 +114,12 @@ npm run benchmark
 
 These functions are serialized with `.toString()` into the worker blob and **cannot reference outer-scope variables**:
 
-`processM3U8` · `stripAdSegments` · `resolvePlaylistUrls` · `hookWorkerFetch` · `getAccessToken` · `gqlRequest` · `hasAdTags` · `getMatchedAdSignifiers` · `notifyAdComplete` · `getStreamUrlForResolution` · `parseAttributes` · `getServerTimeFromM3u8` · `replaceServerTimeInM3u8` · `pruneStreamInfos` · `createStreamInfo` · `getWasmWorkerJs` · `videoCodecFamily` · `resetAdEndTracking` · `triggerEarlyReloadIfNeeded` · `getBackupSequenceOffset` · `shiftMediaSequence` · `planUntrackedAdReload`
+`processM3U8` · `stripAdSegments` · `resolvePlaylistUrls` · `hookWorkerFetch` · `getAccessToken` · `gqlRequest` · `hasAdTags` · `getMatchedAdSignifiers` · `notifyAdComplete` · `getStreamUrlForResolution` · `parseAttributes` · `getServerTimeFromM3u8` · `replaceServerTimeInM3u8` · `pruneStreamInfos` · `createStreamInfo` · `getWasmWorkerJs` · `videoCodecFamily` · `resetAdEndTracking` · `triggerEarlyReloadIfNeeded` · `getBackupSequenceOffset` · `shiftMediaSequence` · `planUntrackedAdReload` · `hasOnlyLeftoverAdMarkers` · `backupHasAds` · `getExtraBackupTypes` · `isReplayPlaylist` · `getReplayMasterVideoId` · `getReplayDvrBase` · `swapReplayAdPlaylists`
 
 - **Where state goes:** declare it in `declareOptions()` (also serialized) or in the inline blob template literal.
 - **Passing window values in:** assign them after `declareOptions(self)`, e.g. `ReloadPlayerAfterAd = ${ReloadPlayerAfterAd};`.
 - **Failure mode:** hoisting a regex or touching an outer variable from these functions throws `ReferenceError` **only at runtime inside the worker** (v68.5.42 fixed one in video-swap-new's `gqlRequest`).
-- `createStreamInfo()` declares every StreamInfo field up front (72 in vaft, 31 in video-swap-new).
+- `createStreamInfo()` declares every StreamInfo field up front (75 in vaft, 31 in video-swap-new).
 
 ---
 
@@ -135,12 +135,12 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 | Script | `@version` | Internal |
 |---|---|---|
-| vaft | 68.5.57 | 142 |
-| video-swap-new | 1.102 | 70 |
-| strip | 1.16 | 33 |
+| vaft | 68.5.58 | 143 |
+| video-swap-new | 1.103 | 71 |
+| strip | 1.17 | 34 |
 | Brave helper | 1.3.8 | 12 |
 
-*(Versions on `master`, released as v68.5.57.)*
+*(v68.5.58 is not released yet; the latest release is v68.5.57.)*
 
 ### Naming per script
 
@@ -161,11 +161,12 @@ These functions are serialized with `.toString()` into the worker blob and **can
 ### Settings
 - `localStorage` keys are `twitchAdSolutions_<name>`, read once at init and injected into the worker.
 - User-facing keys are in README (its table lists only some keys).
-- **vaft-only toggles:** `backupSwapFirst`, `preferLowQualityBackup`, `fastAutoplayFirstTry`, `recoverFromSilentMute`, `disableAdSpoofing` (default `'true'` = spoofing off), `disablePostBreakWedge`, `pageRefreshFallback`, `iosSoftReload` (default on), `alignBackupSequence`, `keepBackupSessions`, `backupTokensSignedOut`, `liveMarkerBreakEnd`, `untrackedReload`, `unhookedPageReload`, `disableReloadCap`, `driftCorrectionRate` (1.1).
+- **vaft-only toggles:** `backupSwapFirst`, `preferLowQualityBackup`, `fastAutoplayFirstTry`, `recoverFromSilentMute`, `disableAdSpoofing` (default `'true'` = spoofing off), `disablePostBreakWedge`, `pageRefreshFallback`, `iosSoftReload` (default on), `alignBackupSequence`, `keepBackupSessions`, `backupTokensSignedOut`, `liveMarkerBreakEnd`, `untrackedReload`, `unhookedPageReload`, `extraBackupTypes`, `replayDvrPlaylists`, `disableReloadCap`, `driftCorrectionRate` (1.1).
+- `disableVodAdBlock` (default off = replay ad requests blocked) is read by vaft, video-swap-new and strip.
 - `earlyReloadPollThreshold` defaults to **3** in vaft and **5** in video-swap-new.
 
 ### Backup player types
-- **vaft:** `site`, `site-IOS` (site token on platform ios, usher `player_type=site`), `channel_home_live`, `dashboard`, `popout`, `mobile_web`, `embed`. Backup tokens are requested signed out by default (`backupTokensSignedOut`).
+- **vaft:** `site`, `site-IOS` (site token on platform ios, usher `player_type=site`), `channel_home_live`, `dashboard`, `popout`, `mobile_web`, `embed`. Backup tokens are requested signed out by default (`backupTokensSignedOut`). After those come `site-android` and `picture-by-picture` (360p, never pinned; `extraBackupTypes`; tried first in signed-in prerolls unless a type is pinned), with a `+login` suffix when they use a signed-in token in a signed-out search.
 - **video-swap-new:** `embed`, `popout`, `mobile_web`
 - `autoplay` (360p) is only a last-resort / fast-path backup in vaft and is **never pinned**.
 
@@ -210,7 +211,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 - Early reload fires on prolonged all-stripped freezes (3 polls, or 1 when the recovery cache has <3 segments). The recovery-segment cache is dropped once older than 30 s (`RecoverySegmentsAt`).
 
 **Reload kinds**
-- `early` and `untracked-ads` (from the worker) and `worker-recovery` (main thread) request a fresh player and token and bypass the near-live latency check. Other reloads are soft.
+- `early`, `untracked-ads` and `codec-swap` (from the worker) and `worker-recovery` and `player-error` (main thread) request a fresh player and token and bypass the near-live latency check. Other reloads are soft.
 - Apple touch devices keep the player and only refresh the token. So does a recovery attempt that starts after the tab became hidden mid-recovery (issue 74).
 
 **Hidden pages** (issue 74, confirmed live)
@@ -240,7 +241,11 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 ---
 
-## Current state (2026-12-10)
+## Current state (2026-12-21)
+
+**v68.5.58 (unreleased)**
+- Ports from ryanbr (reviewed to 68.5.144) and Helli24 (to 68.24.0): Android and mini-player backups, replay (VOD) ad blocking, own `play_session_id` per backup, signed-in fallback on refused tokens, backup-to-backup numbering, hard codec-swap reload, error-screen reload. Confirmed live on 2026-12-21 (logged out, Chrome): `site` and `site-android` backups, live-marker backups, replay ad requests, error-screen reload. Signed in (Windows Chrome): `picture-by-picture+login` was clean in 15 of 15 breaks, `site-android+login` had ads in every preroll and turned to ads 2-6 s into midrolls. Synthetic only (`tests/upstream-ports.test.js`): ad-stitched replays, refused tokens, leftover markers, HEVC/AV1 reload.
+- Twitch sends `Authorization: undefined` when logged out, so test for `OAuth ` instead of truthiness. Its error screen is `[data-a-target="player-overlay-content-gate"]`.
 
 **v68.5.57 (2026-12-10, PR 103, issue 90)** — latest release
 - vaft logs why a backup media playlist was rejected (size, URI lines, `#EXT` tag names, a non-HLS prefix or the HTTP status), once per type and shape per break. Diagnostics only: the #90 segmentless backup playlists did not reproduce on 2026-12-10 (signed-out probe of all 8 types on streamerhouse got full playlists; a live Chrome run of 68.5.56 recovered cleanly from an all-ad-laden break).
@@ -280,7 +285,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 - 💭 Suggested, not done: branch protection "include administrators" (owner's setting).
 
 **Open**
-- Issue #90: screen blackout during ads, failing to find a clean stream. Partly addressed in v68.5.53 and v68.5.56 (asked the reporter on 2026-12-10 to test `backupTokensSignedOut=false` to confirm whether signed-out tokens cause empty backup media playlists); a break joined at page load stays black while every backup type carries ads.
+- Issue #90: screen blackout during ads, failing to find a clean stream. Partly addressed in v68.5.53, v68.5.56 and v68.5.58 (extra backup types) (asked the reporter on 2026-12-10 to test `backupTokensSignedOut=false` to confirm whether signed-out tokens cause empty backup media playlists); a break joined at page load stays black while every backup type carries ads.
 - Known issues (`issues.md`): streams sometimes appear offline during ads (cause unknown); long black screen on reload; vaft freezing/desync during ads; no m.twitch.tv support.
 
 ---
