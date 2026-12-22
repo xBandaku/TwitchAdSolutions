@@ -244,7 +244,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 ## Current state (2026-12-21)
 
 **v68.5.58 (unreleased)**
-- Ports from ryanbr (reviewed to 68.5.144) and Helli24 (to 68.24.0): Android and mini-player backups, replay (VOD) ad blocking, own `play_session_id` per backup, signed-in fallback on refused tokens, backup-to-backup numbering, hard codec-swap reload, error-screen reload. Confirmed live on 2026-12-21 (logged out, Chrome): `site` and `site-android` backups, live-marker backups, replay ad requests, error-screen reload. Synthetic only (`tests/upstream-ports.test.js`): signed-in backups, ad-stitched replays, refused tokens, leftover markers, HEVC/AV1 reload.
+- Ports from ryanbr (reviewed to 68.5.144) and Helli24 (to 68.24.0): Android and mini-player backups, replay (VOD) ad blocking, own `play_session_id` per backup, signed-in fallback on refused tokens, backup-to-backup numbering, hard codec-swap reload, error-screen reload. Confirmed live on 2026-12-21 (logged out, Chrome): `site` and `site-android` backups, live-marker backups, replay ad requests, error-screen reload. Signed in (Windows Chrome): `picture-by-picture+login` was clean in 15 of 15 breaks, `site-android+login` had ads in every preroll and turned to ads 2-6 s into midrolls. Synthetic only (`tests/upstream-ports.test.js`): ad-stitched replays, refused tokens, leftover markers, HEVC/AV1 reload.
 - Twitch sends `Authorization: undefined` when logged out, so test for `OAuth ` instead of truthiness. Its error screen is `[data-a-target="player-overlay-content-gate"]`.
 
 **v68.5.57 (2026-12-10, PR 103, issue 90)** — latest release
