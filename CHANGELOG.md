@@ -1,5 +1,7 @@
 ## Unreleased
 
+## v68.5.58 (2026-12-21)
+
 This batch comes from comparing the fork with ryanbr (up to 68.5.144) and Helli24 (up to 68.24.0).
 
 - VAFT tries two more backup types when every web type carries ads: `site` as Twitch's Android app (`site-android`, source quality) and the mini player (`picture-by-picture`, 360p, never pinned). They run after the web types and before `autoplay`, except that the mini player goes first when a signed-in viewer opens a stream into an ad: it was clean in all 11 live prerolls, and trying the web types first took about 5 seconds to show a picture instead of 2. The cost is 360p for that ad. When the viewer is logged in they use a signed-in token (`+login` in the logs) even though other backups are signed out, because a Helli24 field log had the signed-in mini player clean in 15 of 19 breaks and the signed-out one carrying ads. Purple AdBlock's census found these types clean in 26 of 27 signed-in midrolls and the web types in none. This targets the black screens in #90. From Helli24 68.17.0, 68.21.0 and 68.23.4. `extraBackupTypes=false` turns it off.
