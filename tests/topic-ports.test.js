@@ -201,6 +201,21 @@ for (const file of swapFiles) {
         const result = await context.onFoundAd(context.createStreamInfo('fixture', '', ''), native, false, gone, nativeUrl, resolution);
         assert.ok(result.includes('#EXT-X-ENDLIST'));
         // One type that still plays, even with ads, means that the stream is on.
+
+        // The same when the backup that was playing ends, whether or not other types are left to try.
+        for (const triedAll of [false, true]) {
+            const later = harness(file).context;
+            const stream = later.createStreamInfo('fixture', '', '');
+            const [first, ...others] = later.OPT_BACKUP_PLAYER_TYPES;
+            let ended = false;
+            const playing = backups(later, () => playlist({ media: 5000, end, tail: ended ? '#EXT-X-ENDLIST\n' : '' }));
+            const poll = realFetch => later.onFoundAd(stream, native, false, realFetch, nativeUrl, resolution);
+            assert.ok(!(await poll(playing.realFetch)).includes('#EXT-X-ENDLIST'));
+            assert.deepEqual([...stream.BackupEncodingsStatus.keys()], [first]);
+            if (triedAll) others.forEach(type => stream.BackupEncodingsStatus.set(type, 0));
+            ended = true;
+            assert.ok((await poll(async input => String(input).includes('usher') ? new Response('', { status: 404 }) : playing.realFetch(input))).includes('#EXT-X-ENDLIST'));
+        }
         const other = harness(file).context;
         const mixed = backups(other, type => playlist({ media: 5000, end, ...(type === other.OPT_BACKUP_PLAYER_TYPES[0] ? { tail: '#EXT-X-ENDLIST\n' } : { marker: ad }) }));
         const stillOn = await other.onFoundAd(other.createStreamInfo('fixture', '', ''), native, false, mixed.realFetch, nativeUrl, resolution);

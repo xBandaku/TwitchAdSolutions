@@ -506,20 +506,22 @@
                 playerTypes.unshift(streamInfo.PinnedBackupPlayerType);
             }
         }
+        let endedBackup = null;
+        let sawPlayableBackup = false;
         if (streamInfo.BackupEncodings && !streamInfo.BackupEncodings.includes(url)) {
             const streamM3u8Url = getStreamUrlForResolution(streamInfo.BackupEncodings, resolutionInfo);
             const cachedPlaylist = await fetchOptionalPlaylist('media', realFetch, streamM3u8Url, signal);
-            if (cachedPlaylist?.status === 200 && !cachedPlaylist.text.includes('#EXT-X-ENDLIST')) {
-                return resolvePlaylistUrls(cachedPlaylist.text, cachedPlaylist.url);
+            if (cachedPlaylist?.status === 200) {
+                const cachedText = resolvePlaylistUrls(cachedPlaylist.text, cachedPlaylist.url);
+                if (!cachedText.includes('#EXT-X-ENDLIST')) return cachedText;
+                endedBackup = cachedText;
             }
         }
         if (streamInfo.BackupEncodingsStatus.size >= playerTypes.length) {
-            return textStr;
+            return endedBackup ?? textStr;
         }
         const backupSearchStart = Date.now();
         let backupPlayerTypeInfo = '';
-        let endedBackup = null;
-        let sawPlayableBackup = false;
         for (let i = 0; i < playerTypes.length; i++) {
             const playerType = playerTypes[i];
             if (!streamInfo.BackupEncodingsStatus.has(playerType)) {
@@ -576,7 +578,7 @@
                             // An ended backup tells the player that the broadcast is over (ViolaTV 1.5.1), so it is only used
                             // when no other type plays either.
                             if (backupMedia?.status === 200 && backupMedia.text.includes('#EXT-X-ENDLIST')) {
-                                endedBackup ||= backupMedia;
+                                endedBackup ||= resolvePlaylistUrls(backupMedia.text, backupMedia.url);
                             } else if (backupMedia?.status === 200) {
                                 sawPlayableBackup = true;
                                 const backTextStr = resolvePlaylistUrls(backupMedia.text, backupMedia.url);
@@ -647,7 +649,7 @@
         }
         if (endedBackup && !sawPlayableBackup) {
             console.log('[AD DEBUG] Every backup has ended or is gone — passing the end of the stream to the player');
-            result = resolvePlaylistUrls(endedBackup.text, endedBackup.url);
+            result = endedBackup;
         }
         console.log('Found ads, switch to backup' + backupPlayerTypeInfo + ' in ' + (Date.now() - backupSearchStart) + 'ms — signifiers: ' + getMatchedAdSignifiers(textStr).join(', '));
         if (reloadPlayer) {
