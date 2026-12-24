@@ -160,6 +160,22 @@ for (const file of vaftFiles) {
         assert.equal(late.stream.EarlyBackupBusy, false);
         assert.ok(!late.logs.some(line => line.includes('Early backup dropped')));
     });
+
+    test('synthetic resilience: ' + file + ' passes the end of the stream on when no backup plays', async () => {
+        const end = Date.parse('2026-12-24T21:00:00Z');
+        const { context } = harness(file);
+        const { realFetch } = backups(context, type => type === 'site' ? playlist({ media: 5000, end, tail: '#EXT-X-ENDLIST\n' }) : '');
+        const gone = async input => String(input).includes(encodeURIComponent('site')) ? realFetch(input) : new Response('', { status: 404 });
+        registerStream(context);
+        const result = await context.processM3U8(nativeUrl, playlist({ media: 100, end, marker: ad }), gone);
+        assert.ok(result.includes('#EXT-X-ENDLIST'));
+        // One type that still plays, even with ads, means that the stream is on.
+        const other = harness(file).context;
+        registerStream(other);
+        const mixed = backups(other, type => playlist({ media: 5000, end, ...(type === 'site' ? { tail: '#EXT-X-ENDLIST\n' } : { marker: ad }) }));
+        const stillOn = await other.processM3U8(nativeUrl, playlist({ media: 100, end, marker: ad }), mixed.realFetch);
+        assert.ok(!stillOn.includes('#EXT-X-ENDLIST'));
+    });
 }
 
 for (const file of swapFiles) {
@@ -173,5 +189,21 @@ for (const file of swapFiles) {
         const result = await context.onFoundAd(stream, native, false, realFetch, nativeUrl, resolution);
         assert.ok(!result.includes('#EXT-X-ENDLIST'));
         assert.equal(tokens.length, 2, 'the next type is tried');
+    });
+
+    test('synthetic resilience: ' + file + ' passes the end of the stream on when no backup plays', async () => {
+        const end = Date.parse('2026-12-24T21:00:00Z');
+        const { context } = harness(file);
+        const { realFetch } = backups(context, type => type === context.OPT_BACKUP_PLAYER_TYPES[0] ? playlist({ media: 5000, end, tail: '#EXT-X-ENDLIST\n' }) : '');
+        const gone = async input => String(input).includes(encodeURIComponent(context.OPT_BACKUP_PLAYER_TYPES[0])) ? realFetch(input) : new Response('', { status: 404 });
+        const resolution = { Resolution: '1920x1080', FrameRate: 60, Codecs: 'avc1.4d4028', Url: nativeUrl };
+        const native = playlist({ media: 100, end, marker: ad });
+        const result = await context.onFoundAd(context.createStreamInfo('fixture', '', ''), native, false, gone, nativeUrl, resolution);
+        assert.ok(result.includes('#EXT-X-ENDLIST'));
+        // One type that still plays, even with ads, means that the stream is on.
+        const other = harness(file).context;
+        const mixed = backups(other, type => playlist({ media: 5000, end, ...(type === other.OPT_BACKUP_PLAYER_TYPES[0] ? { tail: '#EXT-X-ENDLIST\n' } : { marker: ad }) }));
+        const stillOn = await other.onFoundAd(other.createStreamInfo('fixture', '', ''), native, false, mixed.realFetch, nativeUrl, resolution);
+        assert.ok(!stillOn.includes('#EXT-X-ENDLIST'));
     });
 }

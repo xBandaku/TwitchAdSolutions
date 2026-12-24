@@ -2163,6 +2163,8 @@
                 }
             }
             let activeResortM3u8 = null;
+            let endedBackup = null;
+            let sawPlayableBackup = false;
             // Tracked per search: signed-out backup types that gave nothing to play (no token, usher 4xx, or an HTTP 200 media
             // playlist without segments; timeouts and other HTTP errors don't count) with the reason, and whether the
             // search ran at all (BackupRetryAt can skip it between polls).
@@ -2253,8 +2255,10 @@
                             const backupQuality = parseAttributes(backupLines[backupLines.indexOf(streamM3u8Url) - 1]).RESOLUTION || 'unknown';
                             const mediaOutcome = {};
                             let streamM3u8Response = await fetchPlaylist(streamM3u8Url, realFetch, Math.min(BackupRequestTimeout, backupSearchDeadline - Date.now()), true, mediaOutcome);
-                            // An ended backup tells the player that the broadcast is over (ViolaTV 1.5.1).
+                            // An ended backup tells the player that the broadcast is over (ViolaTV 1.5.1), so it is only used
+                            // when no other type plays either.
                             if (streamM3u8Response?.includes('#EXT-X-ENDLIST')) {
+                                endedBackup ||= { type: playerType, m3u8: streamM3u8Response };
                                 streamM3u8Response = null;
                                 mediaOutcome.result = 'ended playlist';
                             }
@@ -2263,6 +2267,7 @@
                                 else if (mediaOutcome.result === 'invalid-response') refusedBackupTypes.set(realPlayerType, 'no segments');
                             }
                             if (streamM3u8Response) {
+                                sawPlayableBackup = true;
                                 const m3u8Text = streamM3u8Response;
                                 if (m3u8Text) {
                                     if (playerType == FallbackPlayerType) {
@@ -2378,6 +2383,13 @@
                     backupPlayerType = FallbackPlayerType;
                     backupM3u8 = fallbackM3u8;
                 }
+            }
+            // The broadcast is over (live run of 2026-12-24: one type ended, HTTP 404 from the others). Without its ended
+            // playlist the player was reloaded again and again on a channel that had gone offline.
+            if (!backupM3u8 && endedBackup && !sawPlayableBackup && Date.now() < backupSearchDeadline) {
+                tasLog('[AD DEBUG] Every backup has ended or is gone — passing the end of the stream to the player');
+                backupPlayerType = endedBackup.type;
+                backupM3u8 = endedBackup.m3u8;
             }
             // Stale-commit guard: multiple processM3U8 calls can be in flight concurrently for
             // the same streamInfo (one per m3u8 poll). If this backup search started during the
@@ -2714,7 +2726,6 @@
                 return [key, Number.isNaN(num) ? value.startsWith('"') ? JSON.parse(value) : value : num];
             }));
     }
-    // Request a playback access token from Twitch GQL using the given player type
     function getBackupMasterUrl(streamInfo, candidate, token) {
         const urlInfo = new URL('https://usher.ttvnw.net/api/' + (V2API ? 'v2/' : '') + 'channel/hls/' + streamInfo.ChannelName + '.m3u8' + streamInfo.UsherParams);
         urlInfo.searchParams.set('sig', token.signature);
@@ -2731,7 +2742,7 @@
         return urlInfo.href;
     }
     // OpenBackupEarly: a session opened during a break usually starts with an ad or gets one within seconds, while one that was
-    // already being read stayed clean through two live midrolls (2026-12-24, signed out, no player attached). So one backup
+    // already being read stayed clean through 2 of 3 live midrolls (2026-12-24, Chrome, signed out). So one backup
     // session is opened between breaks and its playlist read now and then; the search then finds it in
     // BackupEncodingsM3U8Cache. Idea from adparry, berkaymhc/ad-skipper-for-twitch and MATTEO12SA.
     async function readEarlyBackup(streamInfo, resolutionInfo, realFetch) {
@@ -2809,6 +2820,7 @@
         const login = signedOutSearch && /^OAuth /.test(AuthorizationHeader) ? '+login' : '';
         return ['site-android' + login, ...(PreferLowQualityBackup ? ['picture-by-picture' + login] : [])];
     }
+    // Request a playback access token from Twitch GQL using the given player type
     function getAccessToken(channelName, candidate, timeout, signedOut = BackupTokensSignedOut === true) {
         const { playerType, platform } = parseBackupCandidate(candidate);
         const body = {

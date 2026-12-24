@@ -507,6 +507,8 @@ twitch-videoad.js text/javascript
         }
         const backupSearchStart = Date.now();
         let backupPlayerTypeInfo = '';
+        let endedBackup = null;
+        let sawPlayableBackup = false;
         for (let i = 0; i < playerTypes.length; i++) {
             const playerType = playerTypes[i];
             if (!streamInfo.BackupEncodingsStatus.has(playerType)) {
@@ -560,8 +562,12 @@ twitch-videoad.js text/javascript
                             let encodingsM3u8 = resolvePlaylistUrls(backupMaster.text, backupMaster.url);
                             const streamM3u8Url = getStreamUrlForResolution(encodingsM3u8, resolutionInfo);
                             const backupMedia = await fetchOptionalPlaylist('media', realFetch, streamM3u8Url, signal);
-                            // An ended backup tells the player that the broadcast is over (ViolaTV 1.5.1).
-                            if (backupMedia?.status === 200 && !backupMedia.text.includes('#EXT-X-ENDLIST')) {
+                            // An ended backup tells the player that the broadcast is over (ViolaTV 1.5.1), so it is only used
+                            // when no other type plays either.
+                            if (backupMedia?.status === 200 && backupMedia.text.includes('#EXT-X-ENDLIST')) {
+                                endedBackup ||= backupMedia;
+                            } else if (backupMedia?.status === 200) {
+                                sawPlayableBackup = true;
                                 const backTextStr = resolvePlaylistUrls(backupMedia.text, backupMedia.url);
                                 if ((!hasAdTags(backTextStr) && (SimulatedAdsDepth == 0 || i >= SimulatedAdsDepth - 1)) || i >= playerTypes.length - 1) {
                                     result = backTextStr;
@@ -627,6 +633,10 @@ twitch-videoad.js text/javascript
                     streamInfo.BackupEncodingsStatus.set(playerType, 0);
                 }
             }
+        }
+        if (endedBackup && !sawPlayableBackup) {
+            console.log('[AD DEBUG] Every backup has ended or is gone — passing the end of the stream to the player');
+            result = resolvePlaylistUrls(endedBackup.text, endedBackup.url);
         }
         console.log('Found ads, switch to backup' + backupPlayerTypeInfo + ' in ' + (Date.now() - backupSearchStart) + 'ms — signifiers: ' + getMatchedAdSignifiers(textStr).join(', '));
         if (reloadPlayer) {
