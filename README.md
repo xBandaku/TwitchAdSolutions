@@ -128,6 +128,7 @@ localStorage.removeItem('twitchAdSolutions_hideAdOverlay');        // back to de
 | `alignBackupSequence` | `true` | Number backup segments to match the live stream so the player does not skip them. |
 | `keepBackupSessions` | `true` | Reuse a backup session that still has ads for up to 60 s instead of requesting a new preroll on every poll. |
 | `backupTokensSignedOut` | `true` | Request backup tokens as a signed-out viewer so backups do not inherit your account's ad break. Your own stream stays signed in. If signed-out backups are refused or return no usable playlist, vaft switches to signed-in backups for that stream. |
+| `openBackupEarly` | `false` | Experimental. Keep one backup stream open between ad breaks, because streams opened during a break often have ads. Adds a small playlist request every 6 s while you watch. Does not help with an ad that plays when you open a stream. |
 | `extraBackupTypes` | `true` | When every web backup has ads, also try the Android app's stream and the 360p mini player. They use your account's token when you are logged in, and the mini player is then tried first when you open a stream into an ad. |
 | `replayDvrPlaylists` | `true` | Play a replay's plain files when Twitch sends one with ads stitched into the video. |
 | `liveMarkerBreakEnd` | `true` | End a break as soon as Twitch marks the stream live again, instead of waiting 20-30 s for old ad markers to leave the playlist. |
@@ -194,5 +195,20 @@ CI runs the tests on Node 24 (Ubuntu) and Node 22 (Windows) and the browser fixt
 ## Credits and license
 
 Fork of [ryanbr/TwitchAdSolutions](https://github.com/ryanbr/TwitchAdSolutions), itself based on [pixeltris/TwitchAdSolutions](https://github.com/pixeltris/TwitchAdSolutions). Thanks to [@ryanbr](https://github.com/ryanbr) for maintaining upstream and for the research and fixes ported here, and to [@Helli24](https://github.com/Helli24) ([Helli24/TwitchAdSolutions](https://github.com/Helli24/TwitchAdSolutions)) for the vaft alignment, recovery and live-marker fixes.
+
+Several vaft recovery steps follow [TTV-AB](https://github.com/GosuDRM/TTV-AB) by GosuDRM ([license](https://github.com/GosuDRM/TTV-AB/blob/HEAD/LICENSE)), most of them by way of ryanbr's version.
+
+These projects gave ideas only. The code here was written separately and none of theirs is included.
+
+| Project | License | Idea |
+| --- | --- | --- |
+| [adparry](https://github.com/adparry/adparry) | GPL-3.0 | Keeping a backup open before ads, lining up backups by segment number |
+| [ViolaTV](https://github.com/sabopura/violatv-morphe-patches) | GPL-3.0 | Refusing backups that have ended, lining up by segment number |
+| [TwitchPlus](https://github.com/Kite1219/TwitchPlus-AdBlock-Rewind) | None given | Lining up by segment number |
+| [MATTEO12SA/TwitchAdBlockDirectsVOD](https://github.com/MATTEO12SA/TwitchAdBlockDirectsVOD) | MIT | Keeping a backup open before ads, lining up by segment number |
+| [ad-skipper-for-twitch](https://github.com/berkaymhc/ad-skipper-for-twitch) | MIT | Keeping a backup open before ads |
+| [scamorza/TwitchAdBlock](https://github.com/scamorza/TwitchAdBlock), [W-A-T-T-E/Twitch-AdBlock](https://github.com/W-A-T-T-E/Twitch-AdBlock) | MIT | Lining up by segment number |
+| [twitch-adswap](https://github.com/wojciechjablonski96/twitch-adswap) | MIT | Warning about Twitch's second web player |
+| [purple-imp](https://github.com/Banobo/purple-imp) | MIT | uBlock Origin files must have no blank lines |
 
 Released under the [MIT license](LICENSE). Versioned downloads are on the [releases page](https://github.com/xBandaku/TwitchAdSolutions/releases) and history is in [CHANGELOG.md](CHANGELOG.md).
