@@ -186,3 +186,36 @@ for (const name of fixtures) {
         });
     }
 }
+
+const paired = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/paired/preroll-sequence-2026-12-24.json'), 'utf8'));
+for (const file of ['vaft/vaft.user.js', 'vaft/vaft-ublock-origin.js']) {
+    test('captured response: ' + file + ' lines a backup up with native by the live segment numbers', () => {
+        const context = createScriptContext(readScript(file));
+        // Media number of every live segment, by the number Twitch gives it in all sessions.
+        const liveSegments = m3u8 => {
+            const segments = new Map();
+            let media = Number(m3u8.match(/#EXT-X-MEDIA-SEQUENCE:(\d+)/)[1]), live = NaN;
+            for (const line of m3u8.split('\n')) {
+                if (line.startsWith('#EXT-X-TWITCH-LIVE-SEQUENCE:')) live = Number(line.split(':')[1]);
+                else if (line.startsWith('#EXTINF:')) {
+                    if (!isNaN(live)) segments.set(live++, media);
+                    media++;
+                }
+            }
+            return segments;
+        };
+        const offsets = paired.polls.map(({ native, backup }) => {
+            const { offset } = context.getBackupSequenceOffset(native, backup);
+            const nativeSegments = liveSegments(native);
+            let compared = 0;
+            for (const [live, media] of liveSegments(backup)) {
+                if (!nativeSegments.has(live)) continue;
+                assert.equal(media + offset, nativeSegments.get(live), 'segment ' + live);
+                compared++;
+            }
+            return [offset, compared > 0];
+        });
+        assert.deepEqual(offsets.map(([, compared]) => compared), [false, true, true], 'the first poll holds only ads');
+        assert.equal(new Set(offsets.map(([offset]) => offset)).size, 1, 'the date fallback agrees while the ad runs');
+    });
+}

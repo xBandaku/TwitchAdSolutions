@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (video-swap-new)
 // @namespace    https://github.com/ryanbr/TwitchAdSolutions
-// @version      1.104
+// @version      1.105
 // @updateURL    https://github.com/xBandaku/TwitchAdSolutions/raw/master/video-swap-new/video-swap-new.user.js
 // @downloadURL  https://github.com/xBandaku/TwitchAdSolutions/raw/master/video-swap-new/video-swap-new.user.js
 // @description  Multiple solutions for blocking Twitch ads (video-swap-new)
@@ -47,7 +47,7 @@
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 72;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 73;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'userscript';
     console.log('[AD DEBUG] TwitchAdSolutions video-swap-new v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
@@ -509,7 +509,7 @@
         if (streamInfo.BackupEncodings && !streamInfo.BackupEncodings.includes(url)) {
             const streamM3u8Url = getStreamUrlForResolution(streamInfo.BackupEncodings, resolutionInfo);
             const cachedPlaylist = await fetchOptionalPlaylist('media', realFetch, streamM3u8Url, signal);
-            if (cachedPlaylist?.status === 200) {
+            if (cachedPlaylist?.status === 200 && !cachedPlaylist.text.includes('#EXT-X-ENDLIST')) {
                 return resolvePlaylistUrls(cachedPlaylist.text, cachedPlaylist.url);
             }
         }
@@ -571,7 +571,8 @@
                             let encodingsM3u8 = resolvePlaylistUrls(backupMaster.text, backupMaster.url);
                             const streamM3u8Url = getStreamUrlForResolution(encodingsM3u8, resolutionInfo);
                             const backupMedia = await fetchOptionalPlaylist('media', realFetch, streamM3u8Url, signal);
-                            if (backupMedia?.status === 200) {
+                            // An ended backup tells the player that the broadcast is over (ViolaTV 1.5.1).
+                            if (backupMedia?.status === 200 && !backupMedia.text.includes('#EXT-X-ENDLIST')) {
                                 const backTextStr = resolvePlaylistUrls(backupMedia.text, backupMedia.url);
                                 if ((!hasAdTags(backTextStr) && (SimulatedAdsDepth == 0 || i >= SimulatedAdsDepth - 1)) || i >= playerTypes.length - 1) {
                                     result = backTextStr;
@@ -1818,7 +1819,7 @@
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'video-swap-new', version: '1.104',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'video-swap-new', version: '1.105',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -2316,7 +2317,7 @@
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('video-swap-new', '1.104');
+        initializeTASControls('video-swap-new', '1.105');
         if (document.getElementById('seventv-extension')) {
             console.log('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }

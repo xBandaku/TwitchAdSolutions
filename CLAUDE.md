@@ -136,8 +136,8 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 | Script | `@version` | Internal |
 |---|---|---|
-| vaft | 68.5.58 | 143 |
-| video-swap-new | 1.104 | 72 |
+| vaft | 68.5.59 | 144 |
+| video-swap-new | 1.105 | 73 |
 | strip | 1.17 | 34 |
 | Brave helper | 1.3.9 | 13 |
 
@@ -221,7 +221,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 - The post-break wedge check skips hidden pages outside PiP, because Chrome stops decoding frames there.
 
 **Backups**
-- Committed backups are renumbered onto the native media sequence (`AlignBackupSequence`).
+- Committed backups are renumbered onto the native media sequence (`AlignBackupSequence`), by `#EXT-X-TWITCH-LIVE-SEQUENCE` where both playlists have it. That number is the same for the same segment in every session; program dates shift by up to a second per ad, so they are only the fallback.
 - Ad-laden backup sessions are kept for up to 60 s of ads (`KeepBackupSessions`).
 - While every backup type is ad-laden (`AllBackupsAdLaden`), the active type is kept and poll/loading-circle early reloads are skipped.
 - Right after a reload, the backup probe starts at the top of the reordered list (pinned type first). A single-probe pick that still has ads is not pinned.

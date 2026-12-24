@@ -37,7 +37,7 @@ twitch-videoad.js text/javascript
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 143;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 144;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'uBlock Origin';
     tasLog('[AD DEBUG] TwitchAdSolutions vaft v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
@@ -233,7 +233,7 @@ twitch-videoad.js text/javascript
             EscapeHatchFired: false,
             LastBreakUsedEscapeHatch: false,// FastAutoplayFirstTry signal — set when a break commits autoplay via PreferLowQualityBackup escape hatch. Reset when a Source-tier type wins.
             BackupSequenceOffset: null,// AlignBackupSequence: native minus backup media sequence, fixed when a backup type is committed and applied to every poll of that type; null = not computed
-            LastServedBackupM3U8: null,// the last backup playlist handed to the player this break, renumbered; a switch to another backup is aligned to it
+            LastServedBackupM3U8: null,// the last backup playlist handed to the player this break, before renumbering; a switch to another backup is aligned to it
             LoggedBackupAdOverThisBreak: false,
             CodecSwapAt: 0,// when the codec-swap reload was requested (CodecSwapSettleMs)
             BackupSessionAdSince: Object.create(null),// KeepBackupSessions: per player type, since when its cached session has carried ads; cleared when it is clean or replaced
@@ -937,26 +937,36 @@ twitch-videoad.js text/javascript
     // (Helli24 field log: backup 10630..10643 against native 10640..10654 with PROGRAM-DATE-TIMEs
     // within 1.4s). The player orders segments by media sequence, so a lower-numbered backup looks
     // already played and nothing is appended until its numbers pass native: a 10-30s freeze at ad
-    // start. The offset maps the backup numbering onto native by the newest segment of each
-    // playlist; the time difference is rounded down so the first new backup segment overlaps the
-    // native buffer instead of leaving a gap. 0 when either playlist lacks a sequence or a PDT.
-    // nearest rounds to the nearest segment instead, for a switch from one backup to another.
+    // start. Twitch numbers the live segments alike in every session (#EXT-X-TWITCH-LIVE-SEQUENCE), so
+    // that number maps the backup onto native exactly. A playlist holding only ads lacks the tag; the
+    // offset then comes from the time of each playlist's newest segment, which is less exact because
+    // every ad moves a session's dates by up to a second. That difference is rounded down so the first
+    // new backup segment overlaps the native buffer instead of leaving a gap, or, with nearest, to the
+    // nearest segment for a switch between backups. 0 when either playlist lacks a sequence or a date.
     function getBackupSequenceOffset(nativeM3u8, backupM3u8, nearest = false) {
         const describe = (m3u8) => {
             const first = parseInt((m3u8.match(/#EXT-X-MEDIA-SEQUENCE:(\d+)/) || [])[1]);
             const count = (m3u8.match(/#EXTINF/g) || []).length;
             const pdts = m3u8.match(/#EXT-X-PROGRAM-DATE-TIME:[^\r\n]+/g);
+            const liveTag = '#EXT-X-TWITCH-LIVE-SEQUENCE:';
+            const liveAt = m3u8.lastIndexOf(liveTag);
+            // The tag numbers the segment after it, which is not the first one behind a finished ad.
+            const liveOffset = liveAt === -1 ? NaN : first + (m3u8.slice(0, liveAt).match(/#EXTINF/g) || []).length - parseInt(m3u8.slice(liveAt + liveTag.length));
             // The longest segment: every ad ends on a short one (0.2-1.2s), which can be the first in the playlist.
             const duration = Math.max(0, ...(m3u8.match(/#EXTINF:[\d.]+/g) || []).map(tag => parseFloat(tag.substring('#EXTINF:'.length)) || 0));
             return {
                 first,
                 last: first + count - 1,
                 newest: pdts ? Date.parse(pdts[pdts.length - 1].substring('#EXT-X-PROGRAM-DATE-TIME:'.length)) : NaN,
+                liveOffset,
                 duration: duration > 0 ? duration : 2
             };
         };
         const native = describe(nativeM3u8);
         const backup = describe(backupM3u8);
+        if (!isNaN(native.liveOffset) && !isNaN(backup.liveOffset)) {
+            return { offset: native.liveOffset - backup.liveOffset, native, backup };
+        }
         if ([native.last, native.newest, backup.last, backup.newest].some(isNaN)) {
             return { offset: 0, native, backup };
         }
@@ -2173,7 +2183,12 @@ twitch-videoad.js text/javascript
                             const backupLines = encodingsM3u8.split(/\r?\n/);
                             const backupQuality = parseAttributes(backupLines[backupLines.indexOf(streamM3u8Url) - 1]).RESOLUTION || 'unknown';
                             const mediaOutcome = {};
-                            const streamM3u8Response = await fetchPlaylist(streamM3u8Url, realFetch, Math.min(BackupRequestTimeout, backupSearchDeadline - Date.now()), true, mediaOutcome);
+                            let streamM3u8Response = await fetchPlaylist(streamM3u8Url, realFetch, Math.min(BackupRequestTimeout, backupSearchDeadline - Date.now()), true, mediaOutcome);
+                            // An ended backup tells the player that the broadcast is over (ViolaTV 1.5.1).
+                            if (streamM3u8Response?.includes('#EXT-X-ENDLIST')) {
+                                streamM3u8Response = null;
+                                mediaOutcome.result = 'ended playlist';
+                            }
                             if (signedOutCandidate) {
                                 if (streamM3u8Response) usableBackupMedia = true;
                                 else if (mediaOutcome.result === 'invalid-response') refusedBackupTypes.set(realPlayerType, 'no segments');
@@ -2325,16 +2340,22 @@ twitch-videoad.js text/javascript
                         // (Helli24 68.23.2 field log).
                         const alignment = streamInfo.LastServedBackupM3U8 ? getBackupSequenceOffset(streamInfo.LastServedBackupM3U8, backupM3u8, true)
                             : getBackupSequenceOffset(textStr, backupM3u8);
+                        if (streamInfo.LastServedBackupM3U8) {
+                            // The last backup is stored with Twitch's own numbers; the player got them shifted.
+                            alignment.offset += streamInfo.BackupSequenceOffset;
+                            alignment.native.first += streamInfo.BackupSequenceOffset;
+                            alignment.native.last += streamInfo.BackupSequenceOffset;
+                        }
                         streamInfo.BackupSequenceOffset = alignment.offset;
                         if (alignment.offset !== 0) {
                             const dropped = Math.max(-(alignment.backup.first + alignment.offset), 0);
                             tasLog('[AD DEBUG] Aligning backup media sequence by ' + (alignment.offset > 0 ? '+' : '') + alignment.offset + ' (backup ' + alignment.backup.first + '..' + alignment.backup.last + ', ' + (streamInfo.LastServedBackupM3U8 ? 'last backup ' : 'native ') + alignment.native.first + '..' + alignment.native.last + ')' + (dropped > 0 ? ', dropping the ' + dropped + ' oldest backup segments that would be numbered below 0' : ''));
                         }
                     }
+                    streamInfo.LastServedBackupM3U8 = backupM3u8;
                     backupM3u8 = shiftMediaSequence(backupM3u8, streamInfo.BackupSequenceOffset);
                 }
                 textStr = backupM3u8;
-                streamInfo.LastServedBackupM3U8 = backupM3u8;
                 streamInfo.ActiveBackupWasClean = !backupHasAds(backupM3u8);
                 streamInfo.LastCommittedBackupPlayerType = backupPlayerType;
                 if (streamInfo.ActiveBackupPlayerType != backupPlayerType) {
@@ -4126,6 +4147,7 @@ twitch-videoad.js text/javascript
     function hookFetch() {
         tasLog('[AD DEBUG] Window fetch hook installed');
         let hasLoggedHeaders = false;
+        let pagePlaylistLoads = 0;
         const realFetch = window.fetch;
         window.realFetch = realFetch;
         const rewritePlaybackBody = body => {
@@ -4189,6 +4211,11 @@ twitch-videoad.js text/javascript
                             return realFetch.call(this, url, body === null ? init : { ...init, body });
                         })();
                     }
+                }
+                // Twitch has a second player behind its hlsjs_playback_adapter flag that loads playlists on the page, where the
+                // worker hook never sees them (found by wojciechjablonski96/twitch-adswap). One load can be a prefetch.
+                if (/^https:\/\/(?!usher\.)[^/?#]+\.ttvnw\.net\/[^?#]*\.m3u8(?:[?#]|$)/.test(requestUrl) && ++pagePlaylistLoads === 3) {
+                    tasLog('[AD DEBUG] Twitch is loading stream playlists on the page instead of in its player worker (new web player) — vaft cannot block ads in this player');
                 }
                 if (requestUrl.includes('edge.ads.twitch.tv')) {
                     const csaiType = requestUrl.includes('bp=midroll') ? 'midroll' : requestUrl.includes('bp=preroll') ? 'preroll' : 'unknown';
@@ -4277,7 +4304,7 @@ twitch-videoad.js text/javascript
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.58',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.59',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -4846,7 +4873,7 @@ twitch-videoad.js text/javascript
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('vaft', '68.5.58');
+        initializeTASControls('vaft', '68.5.59');
         if (document.getElementById('seventv-extension')) {
             tasLog('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }

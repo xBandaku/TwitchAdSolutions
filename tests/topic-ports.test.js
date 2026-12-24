@@ -1,0 +1,115 @@
+// Ideas from the twitch-adblock topic review of 2026-12-24.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { readScript, createScriptContext } = require('./scripts');
+
+const vaftFiles = ['vaft/vaft.user.js', 'vaft/vaft-ublock-origin.js'];
+const swapFiles = ['video-swap-new/video-swap-new.user.js', 'video-swap-new/video-swap-new-ublock-origin.js'];
+const nativeUrl = 'https://fixture.invalid/native.m3u8';
+const ad = '#EXT-X-DATERANGE:CLASS="twitch-stitched-ad"\n';
+
+function harness(file, bindings = {}) {
+    const logs = [];
+    const context = createScriptContext(readScript(file), {
+        console: { log: line => logs.push(String(line)), error() {} }, URL, Request, Response, Headers,
+        AbortController, DOMException, setTimeout, clearTimeout, postMessage() {}, ...bindings
+    });
+    return { context, logs };
+}
+
+function registerStream(context, values = {}) {
+    const stream = Object.assign(context.createStreamInfo('fixture', '', ''), { IsShowingAd: true, HasConfirmedAdAttrs: true }, values);
+    stream.Urls[nativeUrl] = { Resolution: '1920x1080', FrameRate: 60, Codecs: 'avc1.4d4028' };
+    context.StreamInfosByUrl[nativeUrl] = stream;
+    context.StreamInfos.fixture = stream;
+    context.ActiveStreamInfo = stream;
+    return stream;
+}
+
+function backups(context, mediaFor) {
+    const tokens = [];
+    context.getAccessToken = async (channel, type) => {
+        tokens.push(type);
+        return new Response(JSON.stringify({ data: { streamPlaybackAccessToken: { signature: 'fixture', value: type } } }));
+    };
+    const realFetch = async input => {
+        const url = new URL(String(input));
+        return new Response(url.hostname === 'usher.ttvnw.net'
+            ? '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080,FRAME-RATE=60,CODECS="avc1.4d4028"\nhttps://fixture.invalid/' + encodeURIComponent(url.searchParams.get('token')) + '.m3u8\n'
+            : mediaFor(decodeURIComponent(url.pathname.slice(1, -'.m3u8'.length))));
+    };
+    return { tokens, realFetch };
+}
+
+// Live segments numbered live.. with media numbers from media; dates end at end.
+const playlist = ({ media, live, end, marker = '', tail = '' }) => '#EXTM3U\n' + marker + '#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:' + media + '\n'
+    + (live === undefined ? '' : '#EXT-X-TWITCH-LIVE-SEQUENCE:' + live + '\n')
+    + [2, 1, 0].map(back => '#EXT-X-PROGRAM-DATE-TIME:' + new Date(end - back * 2000).toISOString() + '\n#EXTINF:2.000,live\nhttps://fixture.invalid/seg-' + (media + 2 - back) + '.ts\n').join('') + tail;
+
+for (const file of vaftFiles) {
+    test('synthetic resilience: ' + file + ' keeps the live segment numbers through a switch between backups', async () => {
+        const end = Date.parse('2026-12-24T21:00:00Z');
+        const { context, logs } = harness(file);
+        context.ExtraBackupTypes = false;
+        const stream = registerStream(context);
+        let clearType = 'site', live = 500;
+        // The second backup had three ads before, so its dates run 2.3s behind for the same segments.
+        const { realFetch } = backups(context, type => type !== clearType ? playlist({ media: 0, end, marker: ad })
+            : playlist({ media: type === 'site' ? 5000 + live - 500 : 9000 + live - 500, live, end: end + (live - 500) * 2000 - (type === 'site' ? 0 : 2300) }));
+        const poll = async () => Number((await context.processM3U8(nativeUrl, playlist({ media: 100 + live - 500, live, end: end + (live - 500) * 2000, marker: ad }), realFetch)).match(/#EXT-X-MEDIA-SEQUENCE:(\d+)/)[1]);
+        assert.equal(await poll(), 100);
+        live = 501;
+        assert.equal(await poll(), 101);
+        live = 502;
+        clearType = 'site-IOS';
+        assert.equal(await poll(), 102);
+        assert.equal(stream.ActiveBackupPlayerType, 'site-IOS');
+        live = 503;
+        clearType = 'popout';
+        assert.equal(await poll(), 103, 'a third backup continues the numbers too');
+        assert.ok(logs.some(line => line.includes('last backup 102..104')), 'the log shows the numbers the player got');
+    });
+
+    test('synthetic resilience: ' + file + ' skips a backup that has already ended', async () => {
+        const end = Date.parse('2026-12-24T21:00:00Z');
+        const { context, logs } = harness(file);
+        const stream = registerStream(context);
+        const { realFetch } = backups(context, type => playlist({ media: 5000, live: 500, end, tail: type === 'site' ? '#EXT-X-ENDLIST\n' : '' }));
+        const result = await context.processM3U8(nativeUrl, playlist({ media: 100, live: 500, end, marker: ad }), realFetch);
+        assert.ok(!result.includes('#EXT-X-ENDLIST'));
+        assert.equal(stream.ActiveBackupPlayerType, 'site-IOS');
+        assert.equal(stream.BackupEncodingsM3U8Cache.site, null, 'the ended session is not reused');
+        assert.equal(logs.filter(line => line.includes('No valid backup media playlist for site (ended playlist)')).length, 1);
+    });
+
+    test('synthetic resilience: ' + file + ' logs once when Twitch loads stream playlists on the page', async () => {
+        const window = { fetch: async () => new Response('') };
+        const { context, logs } = harness(file, { window, document: { location: new URL('https://www.twitch.tv/fixture') }, loggedCsaiTypes: new Set(),
+            csaiRequestCounts: {}, localStorage: { getItem: () => null } });
+        context.hookFetch();
+        const load = async (url, times) => { for (let i = 0; i < times; i++) await window.fetch(url); };
+        const warnings = () => logs.filter(line => line.includes('new web player')).length;
+        await load('https://usher.ttvnw.net/api/v2/channel/hls/fixture.m3u8?token=x', 5);
+        await load('https://fixture.cloudfront.net/chunked/index-dvr.m3u8', 5);
+        await load('https://gql.twitch.tv/gql?next=https://a.ttvnw.net/x.m3u8', 5);
+        assert.equal(warnings(), 0, 'masters, replay files and other requests do not count');
+        await load('https://euc11.playlist.ttvnw.net/v1/playlist/fixture.m3u8', 2);
+        assert.equal(warnings(), 0, 'a prefetch is not the player');
+        await load('https://euc11.playlist.ttvnw.net/v1/playlist/fixture.m3u8', 5);
+        assert.equal(warnings(), 1);
+    });
+}
+
+for (const file of swapFiles) {
+    test('synthetic resilience: ' + file + ' skips a backup that has already ended', async () => {
+        const { context } = harness(file);
+        const resolution = { Resolution: '1920x1080', FrameRate: 60, Codecs: 'avc1.4d4028', Url: nativeUrl };
+        const stream = context.createStreamInfo('fixture', '', '');
+        const end = Date.parse('2026-12-24T21:00:00Z');
+        const { tokens, realFetch } = backups(context, type => playlist({ media: 5000, end, tail: type === context.OPT_BACKUP_PLAYER_TYPES[0] ? '#EXT-X-ENDLIST\n' : '' }));
+        const native = playlist({ media: 100, end, marker: ad });
+        const result = await context.onFoundAd(stream, native, false, realFetch, nativeUrl, resolution);
+        assert.ok(!result.includes('#EXT-X-ENDLIST'));
+        assert.equal(tokens.length, 2, 'the next type is tried');
+    });
+}
