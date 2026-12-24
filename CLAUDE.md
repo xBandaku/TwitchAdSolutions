@@ -114,12 +114,12 @@ npm run benchmark
 
 These functions are serialized with `.toString()` into the worker blob and **cannot reference outer-scope variables**:
 
-`processM3U8` · `stripAdSegments` · `resolvePlaylistUrls` · `hookWorkerFetch` · `getAccessToken` · `gqlRequest` · `hasAdTags` · `getMatchedAdSignifiers` · `notifyAdComplete` · `getStreamUrlForResolution` · `parseAttributes` · `getServerTimeFromM3u8` · `replaceServerTimeInM3u8` · `pruneStreamInfos` · `createStreamInfo` · `getWasmWorkerJs` · `videoCodecFamily` · `resetAdEndTracking` · `triggerEarlyReloadIfNeeded` · `getBackupSequenceOffset` · `shiftMediaSequence` · `planUntrackedAdReload` · `hasOnlyLeftoverAdMarkers` · `backupHasAds` · `getExtraBackupTypes` · `isReplayPlaylist` · `getReplayMasterVideoId` · `getReplayDvrBase` · `swapReplayAdPlaylists`
+`processM3U8` · `stripAdSegments` · `resolvePlaylistUrls` · `hookWorkerFetch` · `getAccessToken` · `gqlRequest` · `hasAdTags` · `getMatchedAdSignifiers` · `notifyAdComplete` · `getStreamUrlForResolution` · `parseAttributes` · `getServerTimeFromM3u8` · `replaceServerTimeInM3u8` · `pruneStreamInfos` · `createStreamInfo` · `getWasmWorkerJs` · `videoCodecFamily` · `resetAdEndTracking` · `triggerEarlyReloadIfNeeded` · `getBackupSequenceOffset` · `shiftMediaSequence` · `planUntrackedAdReload` · `hasOnlyLeftoverAdMarkers` · `backupHasAds` · `getBackupMasterUrl` · `readEarlyBackup` · `getExtraBackupTypes` · `isReplayPlaylist` · `getReplayMasterVideoId` · `getReplayDvrBase` · `swapReplayAdPlaylists`
 
 - **Where state goes:** declare it in `declareOptions()` (also serialized) or in the inline blob template literal.
 - **Passing window values in:** assign them after `declareOptions(self)`, e.g. `ReloadPlayerAfterAd = ${ReloadPlayerAfterAd};`.
 - **Failure mode:** hoisting a regex or touching an outer variable from these functions throws `ReferenceError` **only at runtime inside the worker** (v68.5.42 fixed one in video-swap-new's `gqlRequest`).
-- `createStreamInfo()` declares every StreamInfo field up front (75 in vaft, 31 in video-swap-new).
+- `createStreamInfo()` declares every StreamInfo field up front (80 in vaft, 31 in video-swap-new).
 
 ---
 
@@ -162,7 +162,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 ### Settings
 - `localStorage` keys are `twitchAdSolutions_<name>`, read once at init and injected into the worker.
 - User-facing keys are in README (its table lists only some keys).
-- **vaft-only toggles:** `backupSwapFirst`, `preferLowQualityBackup`, `fastAutoplayFirstTry`, `recoverFromSilentMute`, `disableAdSpoofing` (default `'true'` = spoofing off), `disablePostBreakWedge`, `pageRefreshFallback`, `iosSoftReload` (default on), `alignBackupSequence`, `keepBackupSessions`, `backupTokensSignedOut`, `liveMarkerBreakEnd`, `untrackedReload`, `unhookedPageReload`, `extraBackupTypes`, `replayDvrPlaylists`, `disableReloadCap`, `driftCorrectionRate` (1.1).
+- **vaft-only toggles:** `backupSwapFirst`, `preferLowQualityBackup`, `fastAutoplayFirstTry`, `recoverFromSilentMute`, `disableAdSpoofing` (default `'true'` = spoofing off), `disablePostBreakWedge`, `pageRefreshFallback`, `iosSoftReload` (default on), `alignBackupSequence`, `keepBackupSessions`, `backupTokensSignedOut`, `openBackupEarly` (default off), `liveMarkerBreakEnd`, `untrackedReload`, `unhookedPageReload`, `extraBackupTypes`, `replayDvrPlaylists`, `disableReloadCap`, `driftCorrectionRate` (1.1).
 - `disableVodAdBlock` (default off = replay ad requests blocked) is read by vaft, video-swap-new and strip.
 - `earlyReloadPollThreshold` defaults to **3** in vaft and **5** in video-swap-new.
 
@@ -223,6 +223,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 **Backups**
 - Committed backups are renumbered onto the native media sequence (`AlignBackupSequence`), by `#EXT-X-TWITCH-LIVE-SEQUENCE` where both playlists have it. That number is the same for the same segment in every session; program dates shift by up to a second per ad, so they are only the fallback.
 - Ad-laden backup sessions are kept for up to 60 s of ads (`KeepBackupSessions`).
+- `OpenBackupEarly` (default off) opens the first backup type (`site`) between breaks and reads its media playlist every 6 s (`readEarlyBackup`, not awaited). A break then tries it before the pinned type. A failed or ended session is dropped and retried after 60 s.
 - While every backup type is ad-laden (`AllBackupsAdLaden`), the active type is kept and poll/loading-circle early reloads are skipped.
 - Right after a reload, the backup probe starts at the top of the reordered list (pinned type first). A single-probe pick that still has ads is not pinned.
 

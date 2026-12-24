@@ -98,6 +98,68 @@ for (const file of vaftFiles) {
         await load('https://euc11.playlist.ttvnw.net/v1/playlist/fixture.m3u8', 5);
         assert.equal(warnings(), 1);
     });
+
+    test('synthetic resilience: ' + file + ' keeps one backup session open between breaks when asked to', async () => {
+        const end = Date.parse('2026-12-24T21:00:00Z');
+        const native = playlist({ media: 100, live: 500, end }), midroll = playlist({ media: 101, live: 501, end: end + 2000, marker: ad });
+        const settle = () => new Promise(resolve => setImmediate(resolve));
+        const start = (enabled, mediaFor) => {
+            const clock = { now: 1000000 };
+            const { context, logs } = harness(file, { Date: class extends Date { static now() { return clock.now; } } });
+            context.OpenBackupEarly = enabled;
+            const stream = registerStream(context, { IsShowingAd: false, PinnedBackupPlayerType: 'popout' });
+            const { tokens, realFetch } = backups(context, mediaFor);
+            const poll = async (text, advance = 2000) => {
+                const result = await context.processM3U8(nativeUrl, text, realFetch);
+                await settle(); await settle();
+                clock.now += advance;
+                return result;
+            };
+            return { context, logs, stream, tokens, poll };
+        };
+        const reads = {};
+        const clean = type => { reads[type] = (reads[type] || 0) + 1; return playlist({ media: 5000, live: 500, end }); };
+
+        const off = start(false, clean);
+        for (let i = 0; i < 5; i++) await off.poll(native);
+        assert.deepEqual(off.tokens, [], 'off by default: no request outside a break');
+
+        const on = start(true, clean);
+        reads.site = 0;
+        for (let i = 0; i < 6; i++) await on.poll(native);
+        assert.deepEqual(on.tokens, ['site'], 'one session, however often native is polled');
+        assert.equal(reads.site, 2, 'read once every 6 seconds');
+        assert.equal(on.stream.EarlyBackupType, 'site');
+        await on.poll(midroll);
+        assert.deepEqual(on.tokens, ['site'], 'the break needs no new session');
+        assert.equal(on.stream.ActiveBackupPlayerType, 'site', 'it goes before the pinned type');
+
+        // A session that carries ads itself, or fails, is not preferred and is replaced only after a minute.
+        for (const [name, media, opened] of [['ads', playlist({ media: 5000, end, marker: ad }), 2], ['ended', playlist({ media: 5000, end, tail: '#EXT-X-ENDLIST\n' }), 3]]) {
+            const bad = start(true, () => media);
+            for (let i = 0; i < 29; i++) await bad.poll(native);
+            assert.equal(bad.stream.EarlyBackupType, null, name);
+            assert.equal(bad.tokens.length, 1, name + ': not asked again within a minute');
+            for (let i = 0; i < 35; i++) await bad.poll(native);
+            assert.equal(bad.tokens.length, opened, name + ': sessions opened in 128 seconds');
+        }
+
+        // A read that is still running when a break starts must not touch the session the break opened.
+        const late = start(true, clean);
+        let answer;
+        const getAccessToken = late.context.getAccessToken;
+        late.context.getAccessToken = () => new Promise(resolve => { answer = resolve; });
+        await late.poll(native);
+        late.context.getAccessToken = getAccessToken;
+        await late.poll(midroll);
+        const session = late.stream.BackupEncodingsM3U8Cache.popout;
+        assert.ok(session);
+        answer(new Response('', { status: 500 }));
+        await settle();
+        assert.equal(late.stream.BackupEncodingsM3U8Cache.popout, session);
+        assert.equal(late.stream.EarlyBackupBusy, false);
+        assert.ok(!late.logs.some(line => line.includes('Early backup dropped')));
+    });
 }
 
 for (const file of swapFiles) {
