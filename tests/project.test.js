@@ -332,6 +332,24 @@ for (const file of files.filter(file => /\.(?:js|cjs|mjs)$/.test(file))) {
     });
 }
 
+// Mirrors resourcesFromString in uBlock's src/js/redirect-engine.js: the resource ends at the first blank line, and
+// lines that start with '#', '// ' or '/// ' are dropped, even inside a template literal.
+function loadedByUblock(text) {
+    const lines = text.split(/\r?\n/).slice(1);
+    const blank = lines.findIndex(line => !/\S/.test(line));
+    return (blank === -1 ? lines : lines.slice(0, blank)).filter(line => !/^(?:#|\/\/ |\/\/\/ )/.test(line)).join('\n');
+}
+
+for (const { file } of scripts.filter(script => script.file.includes('ublock-origin'))) {
+    test(file + ' is loaded whole by uBlock', () => {
+        const source = readScript(file);
+        const parse = text => canonical(acorn.parse(text, { ecmaVersion: 2022 }));
+        const loaded = loadedByUblock('header\n' + source);
+        assert.doesNotThrow(() => parse(loaded), 'uBlock loads only part of the file');
+        assert.ok(parse(loaded) === parse(source), 'uBlock drops lines that are part of the code');
+    });
+}
+
 for (const script of scripts) {
     test(script.file + ' has valid installation metadata', () => {
         const text = fs.readFileSync(path.join(root, script.file), 'utf8');

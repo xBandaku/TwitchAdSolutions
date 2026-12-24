@@ -128,6 +128,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 ### Synced pairs
 - Each userscript/uBlock pair carries identical logic. Tests require them to match **statement for statement at top level**.
 - uBlock files start with the line `twitch-videoad.js text/javascript` (a resource header, not JS); tooling strips it.
+- uBlock files must have **no blank lines**: uBlock ends the resource at the first one and drops the rest. It also drops lines that start with `#`, `// ` or `/// ` in column 0. A test checks this.
 
 ### Versioning
 - Any functional change bumps `@version` **and** `ourTwitchAdSolutionsVersion` together, in every format of that script.
@@ -136,11 +137,11 @@ These functions are serialized with `.toString()` into the worker blob and **can
 | Script | `@version` | Internal |
 |---|---|---|
 | vaft | 68.5.58 | 143 |
-| video-swap-new | 1.103 | 71 |
+| video-swap-new | 1.104 | 72 |
 | strip | 1.17 | 34 |
-| Brave helper | 1.3.8 | 12 |
+| Brave helper | 1.3.9 | 13 |
 
-*(Versions on `master`, released as v68.5.58.)*
+*(Versions on `master`. v68.5.58 released video-swap-new 1.103 and Brave helper 1.3.8.)*
 
 ### Naming per script
 

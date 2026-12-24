@@ -1,5 +1,10 @@
 ## Unreleased
 
+- The uBlock Origin versions of video-swap-new and the Brave helper load again. uBlock ends a custom resource at its first blank line, so it kept 1,167 of the 2,439 code lines of video-swap-new and 22 of 149 of the Brave helper, and both cut-off scripts were a syntax error that never ran. The blank lines are gone; the code is otherwise the same. The uBlock version of vaft had none and was not affected, nor were the userscripts. Found while comparing with Banobo/purple-imp, whose sync script strips blank lines for this reason.
+- Evidence classification: synthetic edge case (preventive hardening). Shown with uBlock's own resource parser, not in a browser with uBlock installed.
+- Validation: a new test reads each uBlock file the way uBlock's parser does and requires the result to be the same program. It fails for both files before the change and passes after it.
+- Versions: video-swap-new 1.104 (internal 72), Brave helper 1.3.9 (13). vaft and strip are unchanged.
+
 ## v68.5.58 (2026-12-21)
 
 This batch comes from comparing the fork with ryanbr (up to 68.5.144) and Helli24 (up to 68.24.0).

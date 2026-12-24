@@ -27,7 +27,6 @@ twitch-brave-fix.js text/javascript
         console.log('[TwitchBraveFix-uBO] CONFLICT: skipped — another instance already active (v' + window.twitchBraveFixVersion + ')');
         return;
     }
-
     // Brave-only gate. The spoofs below are meaningless on other engines, but the fetch hook still
     // costs a URL parse on every request and a response clone+parse on Twitch GQL traffic — and the
     // release bundle ships this file to everyone. Detection must be synchronous (the hook has to beat
@@ -54,10 +53,8 @@ twitch-brave-fix.js text/javascript
         console.log('[TwitchBraveFix-uBO] not Brave — skipping; set FORCE_BRAVE_FIX = true to install anyway');
         return;
     }
-
     // Only mark the slot once the gate has passed, so a skipped instance can be retried.
     window.twitchBraveFixVersion = ourVersion;
-
     // Hide navigator.brave before Twitch's bundle runs so navigator.brave.isBrave() can't
     // preemptively flag the session. Brave exposes this property even in Strict shields mode,
     // so it's the most reliable Brave detector. The standard isBrave pattern short-circuits
@@ -70,7 +67,6 @@ twitch-brave-fix.js text/javascript
             });
         }
     } catch (_e) { /* non-configurable on some Brave builds; accept the risk */ }
-
     // Rebrand navigator.userAgentData so in-page JS checking the brands array sees "Google Chrome"
     // instead of "Brave". Twitch can call getHighEntropyValues(['brands']) directly to fingerprint
     // the session — overrides both the sync `brands` getter and the async `getHighEntropyValues`
@@ -103,14 +99,12 @@ twitch-brave-fix.js text/javascript
             }
         }
     } catch (_e) { /* read-only on some builds — fall through */ }
-
     // Diagnostic fetch hook — no recovery path here, just surfaces a single console line
     // when Twitch's gateway returns an explicit integrity rejection without data.
     // Tells the user that JS-surface spoofs alone weren't enough for this session
     // and the userscript variant (with GM xhr header retry) is needed. Logs once per page
     // load to avoid spam.
     const realFetch = window.fetch;
-
     function isInterceptable(url) {
         if (typeof url !== 'string') return false;
         try {
@@ -122,7 +116,6 @@ twitch-brave-fix.js text/javascript
             return false;
         }
     }
-
     // A GraphQL execution error is not evidence of fingerprint rejection. Replay
     // only a wholly rejected response; even data:null can indicate partial execution.
     function isIntegrityRejection(parsed) {
@@ -133,7 +126,6 @@ twitch-brave-fix.js text/javascript
             && response.errors.every(error => typeof error?.message === 'string'
                 && /^(?:failed (?:client )?integrity check|(?:client )?integrity check failed|invalid (?:client )?integrity token|fingerprint validation failed)[.!]?$/i.test(error.message.trim())));
     }
-
     let _errorReported = false;
     async function _checkForErrors(url, response) {
         if (_errorReported || response.status !== 200) return response;
@@ -151,7 +143,6 @@ twitch-brave-fix.js text/javascript
         }
         return response;
     }
-
     window.fetch = function _braveFixFetchUbo(input, init) {
         try {
             const url = typeof input === 'string' ? input : (input && input.url) || '';
@@ -161,6 +152,5 @@ twitch-brave-fix.js text/javascript
             return Promise.reject(e);
         }
     };
-
     console.log('[TwitchBraveFix-uBO] navigator.brave hidden + userAgentData rebranded + diagnostic fetch hook installed');
 })();
