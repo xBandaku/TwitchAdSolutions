@@ -196,4 +196,19 @@ CI runs the tests on Node 24 (Ubuntu) and Node 22 (Windows) and the browser fixt
 
 Fork of [ryanbr/TwitchAdSolutions](https://github.com/ryanbr/TwitchAdSolutions), itself based on [pixeltris/TwitchAdSolutions](https://github.com/pixeltris/TwitchAdSolutions). Thanks to [@ryanbr](https://github.com/ryanbr) for maintaining upstream and for the research and fixes ported here, and to [@Helli24](https://github.com/Helli24) ([Helli24/TwitchAdSolutions](https://github.com/Helli24/TwitchAdSolutions)) for the vaft alignment, recovery and live-marker fixes.
 
+Several vaft recovery steps follow [TTV-AB](https://github.com/GosuDRM/TTV-AB) by GosuDRM ([license](https://github.com/GosuDRM/TTV-AB/blob/HEAD/LICENSE)), most of them by way of ryanbr's version.
+
+These projects gave ideas only. The code here was written separately and none of theirs is included.
+
+| Project | License | Idea |
+| --- | --- | --- |
+| [adparry](https://github.com/adparry/adparry) | GPL-3.0 | Keeping a backup open before ads, lining up backups by segment number |
+| [ViolaTV](https://github.com/sabopura/violatv-morphe-patches) | GPL-3.0 | Refusing backups that have ended, lining up by segment number |
+| [TwitchPlus](https://github.com/Kite1219/TwitchPlus-AdBlock-Rewind) | None given | Lining up by segment number |
+| [MATTEO12SA/TwitchAdBlockDirectsVOD](https://github.com/MATTEO12SA/TwitchAdBlockDirectsVOD) | MIT | Keeping a backup open before ads, lining up by segment number |
+| [ad-skipper-for-twitch](https://github.com/berkaymhc/ad-skipper-for-twitch) | MIT | Keeping a backup open before ads |
+| [scamorza/TwitchAdBlock](https://github.com/scamorza/TwitchAdBlock), [W-A-T-T-E/Twitch-AdBlock](https://github.com/W-A-T-T-E/Twitch-AdBlock) | MIT | Lining up by segment number |
+| [twitch-adswap](https://github.com/wojciechjablonski96/twitch-adswap) | MIT | Warning about Twitch's second web player |
+| [purple-imp](https://github.com/Banobo/purple-imp) | MIT | uBlock Origin files must have no blank lines |
+
 Released under the [MIT license](LICENSE). Versioned downloads are on the [releases page](https://github.com/xBandaku/TwitchAdSolutions/releases) and history is in [CHANGELOG.md](CHANGELOG.md).
