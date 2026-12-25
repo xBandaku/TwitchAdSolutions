@@ -97,6 +97,7 @@ twitch-videoad.js text/javascript
             BackupEncodings: null,
             BackupEncodingsStatus: new Map(),
             BackupEncodingsPlayerTypeIndex: -1,
+            BackupSearchStartedAt: 0,
             PinnedBackupPlayerType: null,
             HasCheckedUnknownTags: false,
             HasConfirmedAdAttrs: false,
@@ -502,14 +503,23 @@ twitch-videoad.js text/javascript
             const cachedPlaylist = await fetchOptionalPlaylist('media', realFetch, streamM3u8Url, signal);
             if (cachedPlaylist?.status === 200) {
                 const cachedText = resolvePlaylistUrls(cachedPlaylist.text, cachedPlaylist.url);
-                if (!cachedText.includes('#EXT-X-ENDLIST')) return cachedText;
-                endedBackup = cachedText;
+                if (cachedText.includes('#EXT-X-ENDLIST')) {
+                    endedBackup = cachedText;
+                } else {
+                    // A backup opened during a break can turn to ads itself. Serving it on froze the player until the next reload.
+                    if (!hasAdTags(cachedText)) return cachedText;
+                    result = cachedText;
+                }
             }
         }
         if (streamInfo.BackupEncodingsStatus.size >= playerTypes.length) {
-            return endedBackup ?? textStr;
+            // Long breaks outlast one round of types, and a new session can be clean where an earlier one was not.
+            if (Date.now() - streamInfo.BackupSearchStartedAt < 10000) return endedBackup ?? result;
+            streamInfo.BackupEncodingsStatus.clear();
         }
         const backupSearchStart = Date.now();
+        streamInfo.BackupSearchStartedAt = backupSearchStart;
+        const hadBackup = !!streamInfo.BackupEncodings;
         let backupPlayerTypeInfo = '';
         for (let i = 0; i < playerTypes.length; i++) {
             const playerType = playerTypes[i];
@@ -571,7 +581,7 @@ twitch-videoad.js text/javascript
                             } else if (backupMedia?.status === 200) {
                                 sawPlayableBackup = true;
                                 const backTextStr = resolvePlaylistUrls(backupMedia.text, backupMedia.url);
-                                if ((!hasAdTags(backTextStr) && (SimulatedAdsDepth == 0 || i >= SimulatedAdsDepth - 1)) || i >= playerTypes.length - 1) {
+                                if ((!hasAdTags(backTextStr) && (SimulatedAdsDepth == 0 || i >= SimulatedAdsDepth - 1)) || (i >= playerTypes.length - 1 && !hadBackup)) {
                                     result = backTextStr;
                                     backupPlayerTypeInfo = ' (' + playerType + ')';
                                     streamInfo.BackupEncodingsStatus.set(playerType, 1);
@@ -640,6 +650,7 @@ twitch-videoad.js text/javascript
             console.log('[AD DEBUG] Every backup has ended or is gone — passing the end of the stream to the player');
             result = endedBackup;
         }
+        if (hadBackup && !backupPlayerTypeInfo) return result;
         console.log('Found ads, switch to backup' + backupPlayerTypeInfo + ' in ' + (Date.now() - backupSearchStart) + 'ms — signifiers: ' + getMatchedAdSignifiers(textStr).join(', '));
         if (reloadPlayer) {
             postMessage({key: ReloadPlayerAfterAd ? 'UboReloadPlayer' : 'UboPauseResumePlayer'});
