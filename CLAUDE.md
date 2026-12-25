@@ -21,7 +21,7 @@
 6. [Evidence rules](#evidence-rules)
 7. [vaft behaviour worth knowing](#vaft-behaviour-worth-knowing)
 8. [Gotchas](#gotchas)
-9. [Current state](#current-state-2026-12-24)
+9. [Current state](#current-state-2026-12-25)
 10. [Keeping docs in sync](#keeping-docs-in-sync)
 11. [Git and PRs](#git-and-prs)
 12. [Agent skills](#agent-skills)
@@ -119,7 +119,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 - **Where state goes:** declare it in `declareOptions()` (also serialized) or in the inline blob template literal.
 - **Passing window values in:** assign them after `declareOptions(self)`, e.g. `ReloadPlayerAfterAd = ${ReloadPlayerAfterAd};`.
 - **Failure mode:** hoisting a regex or touching an outer variable from these functions throws `ReferenceError` **only at runtime inside the worker** (v68.5.42 fixed one in video-swap-new's `gqlRequest`).
-- `createStreamInfo()` declares every StreamInfo field up front (80 in vaft, 31 in video-swap-new).
+- `createStreamInfo()` declares every StreamInfo field up front (80 in vaft, 37 in video-swap-new).
 
 ---
 
@@ -136,12 +136,12 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 | Script | `@version` | Internal |
 |---|---|---|
-| vaft | 68.5.59 | 144 |
-| video-swap-new | 1.105 | 73 |
+| vaft | 68.5.60 | 145 |
+| video-swap-new | 1.106 | 74 |
 | strip | 1.17 | 34 |
 | Brave helper | 1.3.9 | 13 |
 
-*(Versions on `master`, all released in v68.5.59.)*
+*(Versions on `master`. vaft 68.5.60 and video-swap-new 1.106 are not released yet; the rest is in v68.5.59.)*
 
 ### Naming per script
 
@@ -168,7 +168,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 ### Backup player types
 - **vaft:** `site`, `site-IOS` (site token on platform ios, usher `player_type=site`), `channel_home_live`, `dashboard`, `popout`, `mobile_web`, `embed`. Backup tokens are requested signed out by default (`backupTokensSignedOut`). After those come `site-android` and `picture-by-picture` (360p, never pinned; `extraBackupTypes`; tried first in signed-in prerolls unless a type is pinned), with a `+login` suffix when they use a signed-in token in a signed-out search.
-- **video-swap-new:** `embed`, `popout`, `mobile_web`
+- **video-swap-new:** `popout`, `mobile_web`, `site`, `channel_home_live`, `dashboard`, `embed`, in that order
 - `autoplay` (360p) is only a last-resort / fast-path backup in vaft and is **never pinned**.
 
 ### Overlay hiding
@@ -244,7 +244,14 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 ---
 
-## Current state (2026-12-24)
+## Current state (2026-12-25)
+
+**Unreleased: vaft 68.5.60, video-swap-new 1.106**
+- A preroll's markers are in every quality of the session, its segments only in the quality that played it. A reloaded player opens another quality first, so `hasOnlyLeftoverAdMarkers` now compares the ad's end with the newest segment instead of the first. This stops repeated reloads after a preroll. Tested on a capture (`tests/fixtures/paired/preroll-qualities-2026-12-25.json`).
+- The markers of a finished ad are removed from what the player gets, except the live one. The player showed its ad label for them and froze under it once.
+- When Twitch announces a midroll soon after a preroll, it resets `#EXT-X-TWITCH-LIVE-SEQUENCE` to 0 for segments it had already numbered. `getBackupSequenceOffset` treats 0 as no number and uses the dates. Tested on a capture (`live-sequence-reset-2026-12-25.json`).
+- video-swap-new checks a cached backup for ads before serving it, moves on to the next type, and starts another round 10 s after all types had ads (`BackupSearchStartedAt`). It also tries three more web types. On 2026-12-25 it played through 3 of 7 streamerhouse midrolls and froze for 31-81 s in the other 4. vaft played all 3 it saw there (`site`).
+- Measured on 2026-12-25 in 4 midrolls (288 sessions, signed out): backups asked for with the page's device ID stayed clean as often as with a new one (118 and 110 of 144), and opening them up to 60 s into the break made no difference. Going back to the backup of an earlier break did not help video-swap-new either (froze in 2 of 2). Both were tried and left out.
 
 **v68.5.59 (2026-12-24, PRs 112 and 113)** — latest release
 - Backups are lined up by `#EXT-X-TWITCH-LIVE-SEQUENCE`, ended backups are refused unless nothing plays, vaft warns about Twitch's page-side web player, and `openBackupEarly` (default off) keeps one backup open between breaks. Ideas come from the `twitch-adblock` topic repos; README credits them and says which licenses rule out copying code. The numbering is tested on a paired live capture, the open backup was watched in three midrolls (clean in two), the rest is synthetic only (`tests/topic-ports.test.js`).
@@ -282,6 +289,7 @@ Older versions are in `CHANGELOG.md`.
 
 **Open**
 - Issue #90: screen blackout during ads, failing to find a clean stream. Partly addressed in v68.5.53, v68.5.56 and v68.5.58 (extra backup types) (asked the reporter on 2026-12-10 to test `backupTokensSignedOut=false` to confirm whether signed-out tokens cause empty backup media playlists); a break joined at page load stays black while every backup type carries ads.
+- video-swap-new freezes in streamerhouse midrolls where every stream it opens turns to ads. Why vaft's `site` backup stayed clean in the same breaks is not known.
 - Known issues (`issues.md`): streams sometimes appear offline during ads (cause unknown); long black screen on reload; vaft freezing/desync during ads; no m.twitch.tv support.
 
 ---

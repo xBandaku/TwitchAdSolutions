@@ -191,6 +191,39 @@ for (const file of swapFiles) {
         assert.equal(tokens.length, 2, 'the next type is tried');
     });
 
+    test('synthetic resilience: ' + file + ' has a clean backup left when popout, mobile_web and embed carry ads', async () => {
+        const { context } = harness(file);
+        const resolution = { Resolution: '1920x1080', FrameRate: 60, Codecs: 'avc1.4d4028', Url: nativeUrl };
+        const end = Date.parse('2026-12-24T21:00:00Z');
+        const { realFetch } = backups(context, type => playlist({ media: 5000, end, marker: ['popout', 'mobile_web', 'embed'].includes(type) ? ad : '' }));
+        const native = playlist({ media: 100, end, marker: ad });
+        const result = await context.onFoundAd(context.createStreamInfo('fixture', '', ''), native, false, realFetch, nativeUrl, resolution);
+        assert.equal(context.hasAdTags(result), false);
+    });
+
+    test('synthetic resilience: ' + file + ' leaves a backup that turned to ads, and tries the types again when all did', async () => {
+        const { context } = harness(file);
+        const resolution = { Resolution: '1920x1080', FrameRate: 60, Codecs: 'avc1.4d4028', Url: nativeUrl };
+        const end = Date.parse('2026-12-24T21:00:00Z');
+        let clean = ['popout'];
+        const { tokens, realFetch } = backups(context, type => playlist({ media: 5000, end, marker: clean.includes(type) ? '' : ad }));
+        const native = playlist({ media: 100, end, marker: ad });
+        const stream = context.createStreamInfo('fixture', '', '');
+        // The player stays on the native URL, as it does while a reload is on cooldown.
+        const poll = async () => !context.hasAdTags(await context.onFoundAd(stream, native, false, realFetch, nativeUrl, resolution));
+        assert.equal(await poll(), true);
+        clean = ['channel_home_live'];
+        assert.equal(await poll(), true, 'the next clean type replaces the first one');
+        clean = [];
+        assert.equal(await poll(), false);
+        const searched = tokens.length;
+        clean = ['popout'];
+        assert.equal(await poll(), false, 'a new round waits');
+        assert.equal(tokens.length, searched);
+        stream.BackupSearchStartedAt -= 10000;
+        assert.equal(await poll(), true, 'a new session of the first type is clean');
+    });
+
     test('synthetic resilience: ' + file + ' passes the end of the stream on when no backup plays', async () => {
         const end = Date.parse('2026-12-24T21:00:00Z');
         const { context } = harness(file);

@@ -290,7 +290,7 @@ for (const file of vaftFiles) {
             + '#EXT-X-DATERANGE:ID="stitched-ad-1",CLASS="twitch-stitched-ad",START-DATE="' + new Date(start).toISOString() + '"' + attributes + '\n'
             + '#EXT-X-PROGRAM-DATE-TIME:' + new Date(start + offset * 1000).toISOString() + '\n#EXTINF:2.000,' + title + '\nhttps://fixture.invalid/first.ts\n';
         for (const [name, options, opens] of [
-            ['every ad ended before the first segment', { offset: 31 }, false],
+            ['every ad ended before the only segment', { offset: 31 }, false],
             ['the ad runs into the window', { offset: 29 }, true],
             ['an ad segment is listed', { offset: 31, title: 'Amazon' }, true],
             ['the ad has no duration', { offset: 31, attributes: '' }, true]

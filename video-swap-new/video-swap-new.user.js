@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (video-swap-new)
 // @namespace    https://github.com/ryanbr/TwitchAdSolutions
-// @version      1.105
+// @version      1.106
 // @updateURL    https://github.com/xBandaku/TwitchAdSolutions/raw/master/video-swap-new/video-swap-new.user.js
 // @downloadURL  https://github.com/xBandaku/TwitchAdSolutions/raw/master/video-swap-new/video-swap-new.user.js
 // @description  Multiple solutions for blocking Twitch ads (video-swap-new)
@@ -47,7 +47,7 @@
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 73;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 74;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'userscript';
     console.log('[AD DEBUG] TwitchAdSolutions video-swap-new v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
@@ -59,7 +59,7 @@
         // Options / globals
         // 'embed' moved to end — field-observed Twitch returns GQL 'server error' for
         // streamPlaybackAccessToken on embed when requested from twitch.tv origin.
-        scope.OPT_BACKUP_PLAYER_TYPES = [ 'popout', 'mobile_web', 'embed' ];
+        scope.OPT_BACKUP_PLAYER_TYPES = [ 'popout', 'mobile_web', 'site', 'channel_home_live', 'dashboard', 'embed' ];
         scope.OPT_FORCE_ACCESS_TOKEN_PLAYER_TYPE = 'popout';
         // 'twitch-stitched' catches the twitch-stitched-* DATERANGE class family
         // (-ad, -mid, -pod, etc.) without requiring an exact -ad suffix. Twitch-
@@ -108,6 +108,7 @@
             BackupEncodings: null,
             BackupEncodingsStatus: new Map(),
             BackupEncodingsPlayerTypeIndex: -1,
+            BackupSearchStartedAt: 0,
             PinnedBackupPlayerType: null,
             HasCheckedUnknownTags: false,
             HasConfirmedAdAttrs: false,
@@ -513,14 +514,23 @@
             const cachedPlaylist = await fetchOptionalPlaylist('media', realFetch, streamM3u8Url, signal);
             if (cachedPlaylist?.status === 200) {
                 const cachedText = resolvePlaylistUrls(cachedPlaylist.text, cachedPlaylist.url);
-                if (!cachedText.includes('#EXT-X-ENDLIST')) return cachedText;
-                endedBackup = cachedText;
+                if (cachedText.includes('#EXT-X-ENDLIST')) {
+                    endedBackup = cachedText;
+                } else {
+                    // A backup opened during a break can turn to ads itself. Serving it on froze the player until the next reload.
+                    if (!hasAdTags(cachedText)) return cachedText;
+                    result = cachedText;
+                }
             }
         }
         if (streamInfo.BackupEncodingsStatus.size >= playerTypes.length) {
-            return endedBackup ?? textStr;
+            // Long breaks outlast one round of types, and a new session can be clean where an earlier one was not.
+            if (Date.now() - streamInfo.BackupSearchStartedAt < 10000) return endedBackup ?? result;
+            streamInfo.BackupEncodingsStatus.clear();
         }
         const backupSearchStart = Date.now();
+        streamInfo.BackupSearchStartedAt = backupSearchStart;
+        const hadBackup = !!streamInfo.BackupEncodings;
         let backupPlayerTypeInfo = '';
         for (let i = 0; i < playerTypes.length; i++) {
             const playerType = playerTypes[i];
@@ -582,7 +592,7 @@
                             } else if (backupMedia?.status === 200) {
                                 sawPlayableBackup = true;
                                 const backTextStr = resolvePlaylistUrls(backupMedia.text, backupMedia.url);
-                                if ((!hasAdTags(backTextStr) && (SimulatedAdsDepth == 0 || i >= SimulatedAdsDepth - 1)) || i >= playerTypes.length - 1) {
+                                if ((!hasAdTags(backTextStr) && (SimulatedAdsDepth == 0 || i >= SimulatedAdsDepth - 1)) || (i >= playerTypes.length - 1 && !hadBackup)) {
                                     result = backTextStr;
                                     backupPlayerTypeInfo = ' (' + playerType + ')';
                                     streamInfo.BackupEncodingsStatus.set(playerType, 1);
@@ -651,6 +661,7 @@
             console.log('[AD DEBUG] Every backup has ended or is gone — passing the end of the stream to the player');
             result = endedBackup;
         }
+        if (hadBackup && !backupPlayerTypeInfo) return result;
         console.log('Found ads, switch to backup' + backupPlayerTypeInfo + ' in ' + (Date.now() - backupSearchStart) + 'ms — signifiers: ' + getMatchedAdSignifiers(textStr).join(', '));
         if (reloadPlayer) {
             postMessage({key: ReloadPlayerAfterAd ? 'UboReloadPlayer' : 'UboPauseResumePlayer'});
@@ -1831,7 +1842,7 @@
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'video-swap-new', version: '1.105',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'video-swap-new', version: '1.106',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -2329,7 +2340,7 @@
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('video-swap-new', '1.105');
+        initializeTASControls('video-swap-new', '1.106');
         if (document.getElementById('seventv-extension')) {
             console.log('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }
