@@ -191,6 +191,16 @@ for (const file of swapFiles) {
         assert.equal(tokens.length, 2, 'the next type is tried');
     });
 
+    test('synthetic resilience: ' + file + ' has a clean backup left when popout, mobile_web and embed carry ads', async () => {
+        const { context } = harness(file);
+        const resolution = { Resolution: '1920x1080', FrameRate: 60, Codecs: 'avc1.4d4028', Url: nativeUrl };
+        const end = Date.parse('2026-12-24T21:00:00Z');
+        const { realFetch } = backups(context, type => playlist({ media: 5000, end, marker: ['popout', 'mobile_web', 'embed'].includes(type) ? ad : '' }));
+        const native = playlist({ media: 100, end, marker: ad });
+        const result = await context.onFoundAd(context.createStreamInfo('fixture', '', ''), native, false, realFetch, nativeUrl, resolution);
+        assert.equal(context.hasAdTags(result), false);
+    });
+
     test('synthetic resilience: ' + file + ' passes the end of the stream on when no backup plays', async () => {
         const end = Date.parse('2026-12-24T21:00:00Z');
         const { context } = harness(file);

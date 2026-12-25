@@ -219,3 +219,43 @@ for (const file of ['vaft/vaft.user.js', 'vaft/vaft-ublock-origin.js']) {
         assert.equal(new Set(offsets.map(([offset]) => offset)).size, 1, 'the date fallback agrees while the ad runs');
     });
 }
+
+const qualities = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/paired/preroll-qualities-2026-12-25.json'), 'utf8'));
+for (const file of ['vaft/vaft.user.js', 'vaft/vaft-ublock-origin.js']) {
+    test('captured response: ' + file + ' does not open a break in the quality that never played the preroll', async () => {
+        const url = 'https://fixture.invalid/live.m3u8';
+        for (const { atSeconds, body } of qualities.polls) {
+            const context = createScriptContext(readScript(file), {
+                console: { log() {} }, URL, Response, AbortController, setTimeout, clearTimeout, postMessage() {}, fetch: async () => new Response('')
+            });
+            context.BackupSwapFirst = false;
+            context.getAccessToken = async () => { throw new Error('a backup was searched'); };
+            const stream = context.createStreamInfo('fixture-channel', '', '');
+            stream.Urls[url] = { Resolution: '1280x720', FrameRate: 60, Codecs: 'avc1.4d4028' };
+            context.StreamInfosByUrl[url] = context.StreamInfos['fixture-channel'] = context.ActiveStreamInfo = stream;
+            const served = await context.processM3U8(url, body, null);
+            assert.equal(stream.IsShowingAd, false, 'poll at ' + atSeconds + 's');
+            const live = body.split('\n').filter((line, i, lines) => /^#EXTINF:.*,live$/.test(lines[i - 1] || ''));
+            assert.ok(live.length > 0 && live.every(segment => served.includes(segment)), 'the live segments are served');
+            assert.equal(context.hasAdTags(served), false, 'the player gets no marker of the finished ad');
+            assert.ok(served.includes('X-TV-TWITCH-STREAM-SOURCE="live"'), 'the live marker stays');
+        }
+        // Halfway through the ad the same playlist still counts as an ad.
+        const context = createScriptContext(readScript(file));
+        const during = qualities.polls[1].body.split('#EXT-X-PROGRAM-DATE-TIME:2026-12-25T02:41:54.347Z')[0];
+        assert.equal(context.hasOnlyLeftoverAdMarkers(during), false);
+    });
+}
+
+const reset = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/paired/live-sequence-reset-2026-12-25.json'), 'utf8'));
+for (const file of ['vaft/vaft.user.js', 'vaft/vaft-ublock-origin.js']) {
+    test('captured response: ' + file + ' ignores a live segment number that Twitch reset to 0', () => {
+        const context = createScriptContext(readScript(file));
+        const [before, after] = reset.polls.map(({ body }) => body);
+        assert.match(before, /#EXT-X-TWITCH-LIVE-SEQUENCE:1896\n/);
+        assert.match(after, /#EXT-X-TWITCH-LIVE-SEQUENCE:0\n/);
+        // Both polls are the same session, so their media numbers already agree.
+        assert.equal(context.getBackupSequenceOffset(after, before).offset, 0);
+        assert.equal(context.getBackupSequenceOffset(before, after).offset, 0);
+    });
+}

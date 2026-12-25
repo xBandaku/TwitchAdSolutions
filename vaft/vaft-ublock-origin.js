@@ -37,7 +37,7 @@ twitch-videoad.js text/javascript
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 144;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 145;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'uBlock Origin';
     tasLog('[AD DEBUG] TwitchAdSolutions vaft v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
@@ -960,7 +960,9 @@ twitch-videoad.js text/javascript
             const liveTag = '#EXT-X-TWITCH-LIVE-SEQUENCE:';
             const liveAt = m3u8.lastIndexOf(liveTag);
             // The tag numbers the segment after it, which is not the first one behind a finished ad.
-            const liveOffset = liveAt === -1 ? NaN : first + (m3u8.slice(0, liveAt).match(/#EXTINF/g) || []).length - parseInt(m3u8.slice(liveAt + liveTag.length));
+            // Twitch resets it to 0 for the same segments when it announces a midroll soon after a preroll.
+            const liveNumber = liveAt === -1 ? NaN : parseInt(m3u8.slice(liveAt + liveTag.length)) || NaN;
+            const liveOffset = first + (m3u8.slice(0, Math.max(liveAt, 0)).match(/#EXTINF/g) || []).length - liveNumber;
             // The longest segment: every ad ends on a short one (0.2-1.2s), which can be the first in the playlist.
             const duration = Math.max(0, ...(m3u8.match(/#EXTINF:[\d.]+/g) || []).map(tag => parseFloat(tag.substring('#EXTINF:'.length)) || 0));
             return {
@@ -1234,17 +1236,19 @@ twitch-videoad.js text/javascript
     }
     // Twitch keeps a finished pod's markers after its segments have left the window (TTV-AB 42.0.0: a rebuilt player's first
     // playlist listed ads 7 and 8 of a finished 9-ad pod over 14 live segments, without a live marker). With no ad segment
-    // listed and every marked ad over before the first segment, they are leftovers. A new ad's markers are dated at or after
+    // listed and every marked ad over before the newest segment, they are leftovers. A new ad's markers are dated at or after
     // the playlist edge. An ad without START-DATE or DURATION cannot be judged, so it counts as new. From ryanbr 68.5.139.
+    // The ad may fall inside the window: Twitch puts a preroll's markers into every quality of the session, but its segments
+    // only into the one that played it, and a rebuilt player opens another quality first.
     function hasOnlyLeftoverAdMarkers(textStr) {
         const lines = textStr.split('\n');
         if (lines.some(line => line.startsWith('#EXTINF') && !line.includes(',live'))) return false;
-        const firstSegmentMs = Date.parse((textStr.match(/#EXT-X-PROGRAM-DATE-TIME:([^\r\n]+)/) || [])[1]);
+        const newestSegmentMs = Date.parse((lines.filter(line => line.startsWith('#EXT-X-PROGRAM-DATE-TIME:')).pop() || '').slice(25));
         const markers = lines.filter(line => AdSignifiers.some(s => line.includes(s)));
         return markers.length > 0 && markers.every(line => {
             const startMs = Date.parse((line.match(/START-DATE="([^"]+)"/) || [])[1]);
             const duration = parseFloat((line.match(/[,:]DURATION=([0-9.]+)/) || [])[1]);
-            return line.includes('CLASS="twitch-stitched-ad"') && startMs + duration * 1000 <= firstSegmentMs;
+            return line.includes('CLASS="twitch-stitched-ad"') && startMs + duration * 1000 <= newestSegmentMs;
         });
     }
     // A backup counts as ad-free once the live marker follows its last ad and 2 live segments follow the held ad block;
@@ -1796,11 +1800,13 @@ twitch-videoad.js text/javascript
                 // A session opened during a preroll says TIME-OFFSET=0 until Twitch drops the held ad block, so a player
                 // reloaded now would start in that block instead of at live. From Helli24 68.20.3.
                 textStr = textStr.replace(/^#EXT-X-START:[^\n]*\n?/gm, '');
+                // Twitch's player shows its ad label for these markers, and froze under it when it changed quality after the ad.
+                textStr = textStr.replace(/^#EXT-X-DATERANGE:[^\n]*CLASS="twitch-(?:stitched-ad|ad-quartile|stream-source(?!"[^\n]*STREAM-SOURCE="live"))[^\n]*\n?/gm, '');
                 const heldAt = Date.now();
                 for (const key of getHeldAdSegmentKeys(textStr)) AdSegmentCache.set(key, heldAt);
                 streamInfo.LiveMarkerCleanPolls++;
                 if (streamInfo.LiveMarkerCleanPolls === 1) {
-                    tasLog(onlyLeftovers ? '[AD DEBUG] Ad markers without ad segments, every ad ended before the first segment — leftovers of a finished break'
+                    tasLog(onlyLeftovers ? '[AD DEBUG] Ad markers without ad segments, every ad ended before the newest segment — leftovers of a finished break'
                         : '[AD DEBUG] Playlist marked live after the last ad, ' + adOver.trailingLive + ' live segments behind the held ad block — counting its leftover ad markers as clean (LiveMarkerBreakEnd)');
                 }
             }
@@ -4386,7 +4392,7 @@ twitch-videoad.js text/javascript
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.59',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.60',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -4956,7 +4962,7 @@ twitch-videoad.js text/javascript
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('vaft', '68.5.59');
+        initializeTASControls('vaft', '68.5.60');
         if (document.getElementById('seventv-extension')) {
             tasLog('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }
