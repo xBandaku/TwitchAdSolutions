@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (vaft)
 // @namespace    https://github.com/ryanbr/TwitchAdSolutions
-// @version      68.5.61
+// @version      68.5.62
 // @description  Multiple solutions for blocking Twitch ads (vaft)
 // @updateURL    https://github.com/xBandaku/TwitchAdSolutions/raw/master/vaft/vaft.user.js
 // @downloadURL  https://github.com/xBandaku/TwitchAdSolutions/raw/master/vaft/vaft.user.js
@@ -48,7 +48,7 @@
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 146;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 147;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'userscript';
     tasLog('[AD DEBUG] TwitchAdSolutions vaft v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
@@ -262,6 +262,8 @@
             LastBreakUsedEscapeHatch: false,// FastAutoplayFirstTry: set when a break commits autoplay via PreferLowQualityBackup escape hatch (= all 4 Source types contaminated this break). Read at next break's backup-search entry to prepend autoplay first. Reset when a Source-tier type wins (channel recovered).
             BackupSequenceOffset: null,
             LastServedBackupM3U8: null,// the last backup playlist handed to the player this break, before renumbering; a switch to another backup is aligned to it
+            LastBlankedSequence: 0,// the highest number of an ad segment left in a playlist the player got this break; it loads those as empty segments
+            LastServedLiveMs: 0,// date of the newest live segment in the playlists the player got this break
             ActiveBackupReopened: false,// the active type got a new session, which numbers its segments differently
             LoggedBackupAdOverThisBreak: false,
             CodecSwapAt: 0,// when the codec-swap reload was requested (CodecSwapSettleMs)
@@ -873,6 +875,7 @@
                                 }
                                 ActiveStreamInfo = streamInfo;
                                 streamInfo.LastServedBackupM3U8 = null;// a new master request is a new player with its own numbering
+                                streamInfo.LastBlankedSequence = 0;
                                 streamInfo.LastSeenAt = Date.now();
                                 // Note: do NOT set streamInfo.LastPlayerReload here. It was previously
                                 // set unconditionally on new stream session creation, which caused the
@@ -1565,6 +1568,16 @@
             streamInfo.ConsecutiveAllStrippedPolls = 0;
         }
         streamInfo.IsStrippingAdSegments = hasStrippedAdSegments;
+        // What the player can load from this playlist, for the numbering of the next backup.
+        let servedNumber = Number((lines.find(line => line.startsWith('#EXT-X-MEDIA-SEQUENCE:')) || '').slice('#EXT-X-MEDIA-SEQUENCE:'.length)) - 1;
+        let servedMs = NaN;
+        for (const line of lines) {
+            if (line.startsWith('#EXT-X-PROGRAM-DATE-TIME:')) servedMs = Date.parse(line.substring('#EXT-X-PROGRAM-DATE-TIME:'.length));
+            if (!line.startsWith('#EXTINF')) continue;
+            servedNumber++;
+            if (!line.includes(',live')) streamInfo.LastBlankedSequence = Math.max(streamInfo.LastBlankedSequence, servedNumber);
+            else if (servedMs > streamInfo.LastServedLiveMs) streamInfo.LastServedLiveMs = servedMs;
+        }
         const now = Date.now();
         // Throttle cache prune to once per 60s. The 120s TTL gives plenty of headroom
         // and scanning the full cache on every m3u8 poll adds up during heavy ad break
@@ -1834,6 +1847,7 @@
             HasTriggeredPlayerReload = false;
             streamInfo.LastPlayerReload = Date.now();
             streamInfo.LastServedBackupM3U8 = null;// a reloaded player starts its own numbering
+            streamInfo.LastBlankedSequence = 0;
         }
         // Detection diagnostic: if Twitch shuts a stream down (anti-ad-block detection
         // response observed in field reports), the m3u8 transitions to a stream-end shape
@@ -2438,6 +2452,22 @@
                             alignment.native.first += streamInfo.BackupSequenceOffset;
                             alignment.native.last += streamInfo.BackupSequenceOffset;
                         }
+                        // The player also used up the numbers of the blanked ad segments. A clean backup inside that range
+                        // counts as already played: 40s more frozen in a live run of 2026-12-25. Its first segment that
+                        // the player has not shown gets the next free number instead.
+                        if (streamInfo.LastBlankedSequence && streamInfo.LastServedLiveMs) {
+                            let number = alignment.backup.first + alignment.offset - 1;
+                            let segmentMs = NaN;
+                            for (const line of backupM3u8.split('\n')) {
+                                if (line.startsWith('#EXT-X-PROGRAM-DATE-TIME:')) segmentMs = Date.parse(line.substring('#EXT-X-PROGRAM-DATE-TIME:'.length));
+                                if (!line.startsWith('#EXTINF')) continue;
+                                number++;
+                                if (line.includes(',live') && segmentMs > streamInfo.LastServedLiveMs + 1000) {
+                                    alignment.offset += Math.max(streamInfo.LastBlankedSequence + 1 - number, 0);
+                                    break;
+                                }
+                            }
+                        }
                         streamInfo.BackupSequenceOffset = alignment.offset;
                         if (alignment.offset !== 0) {
                             const dropped = Math.max(-(alignment.backup.first + alignment.offset), 0);
@@ -2635,6 +2665,8 @@
                 streamInfo.LoggedEarlyReloadSkipThisBreak = false;
                 streamInfo.LoggedLastResortThisBreak = false;
                 streamInfo.LastServedBackupM3U8 = null;
+                streamInfo.LastBlankedSequence = 0;
+                streamInfo.LastServedLiveMs = 0;
                 streamInfo.LoggedBackupAdOverThisBreak = false;
                 // A no-strip break needs a reset only if backup playback changed the media source.
                 if (!hadStrippedSegments) {
@@ -4467,7 +4499,7 @@
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.61',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.62',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -5037,7 +5069,7 @@
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('vaft', '68.5.61');
+        initializeTASControls('vaft', '68.5.62');
         if (document.getElementById('seventv-extension')) {
             tasLog('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }

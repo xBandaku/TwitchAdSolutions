@@ -119,7 +119,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 - **Where state goes:** declare it in `declareOptions()` (also serialized) or in the inline blob template literal.
 - **Passing window values in:** assign them after `declareOptions(self)`, e.g. `ReloadPlayerAfterAd = ${ReloadPlayerAfterAd};`.
 - **Failure mode:** hoisting a regex or touching an outer variable from these functions throws `ReferenceError` **only at runtime inside the worker** (v68.5.42 fixed one in video-swap-new's `gqlRequest`).
-- `createStreamInfo()` declares every StreamInfo field up front (81 in vaft, 37 in video-swap-new).
+- `createStreamInfo()` declares every StreamInfo field up front (83 in vaft, 37 in video-swap-new).
 
 ---
 
@@ -136,12 +136,12 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 | Script | `@version` | Internal |
 |---|---|---|
-| vaft | 68.5.61 | 146 |
+| vaft | 68.5.62 | 147 |
 | video-swap-new | 1.106 | 74 |
 | strip | 1.17 | 34 |
 | Brave helper | 1.3.9 | 13 |
 
-*(vaft 68.5.61 is not released yet; the others are as released in v68.5.60.)*
+*(vaft 68.5.62 is not released yet; the others are as released in v68.5.60.)*
 
 ### Naming per script
 
@@ -222,7 +222,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 **Backups**
 - Committed backups are renumbered onto the native media sequence (`AlignBackupSequence`), by `#EXT-X-TWITCH-LIVE-SEQUENCE` where both playlists have it. That number is the same for the same segment in every session; program dates shift by up to a second per ad, so they are only the fallback.
-- Ad-laden backup sessions are kept for up to 60 s of ads (`KeepBackupSessions`). A session opened during an ad numbers its segments from near 0, so a reopened active type gets a new offset (`ActiveBackupReopened`, issue 117).
+- Ad-laden backup sessions are kept for up to 60 s of ads (`KeepBackupSessions`). A session opened during an ad numbers its segments from near 0, so a reopened active type gets a new offset (`ActiveBackupReopened`, issue 117). Blanked ad segments use up their numbers in the player, so a new backup's first unseen live segment is numbered after them (`LastBlankedSequence`).
 - `OpenBackupEarly` (default off) opens the first backup type (`site`) between breaks and reads its media playlist every 6 s (`readEarlyBackup`, not awaited). A break then tries it before the pinned type. A failed or ended session is dropped and retried after 60 s. Live on 2026-12-24 it stayed clean in 2 of 3 midrolls.
 - An ended backup (`#EXT-X-ENDLIST`) is refused unless no type plays at all; then the stream is over and the player gets it.
 - While every backup type is ad-laden (`AllBackupsAdLaden`), the active type is kept and poll/loading-circle early reloads are skipped.
