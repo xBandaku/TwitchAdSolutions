@@ -284,6 +284,45 @@ for (const file of vaftFiles) {
         assert.equal(context.getBackupSequenceOffset(playlist(100, newest), playlist(100, newest - 4000, '', 0.5)).backup.duration, 2, 'a short first segment is not the segment length');
     });
 
+    test('synthetic resilience: ' + file + ' renumbers a backup reopened after its session carried ads too long (#117)', async () => {
+        const start = Date.parse('2026-12-25T13:50:00Z');
+        let now = start;
+        const { context } = harness(file, { Date: class extends Date { static now() { return now; } }, fetch: async () => new Response('') });
+        context.ExtraBackupTypes = false;
+        const stream = registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+        const playlist = (newest, title) => '#EXTM3U\n' + (title === 'live' ? '' : '#EXT-X-DATERANGE:CLASS="twitch-stitched-ad"\n') + '#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:' + (newest - 2) + '\n'
+            + [2, 1, 0].map(back => '#EXT-X-PROGRAM-DATE-TIME:' + new Date(now - back * 2000).toISOString() + '\n#EXTINF:2.000,' + title + '\nhttps://fixture.invalid/' + title + '-' + (newest - back) + '.ts\n').join('');
+        const elapsed = () => (now - start) / 2000;
+        // The first session of a type is numbered like native; one opened during the ad starts near 0, as in the report.
+        const opened = {};
+        let clearType = 'site';
+        const { requests, realFetch } = backups(context, session => {
+            const [type, openedAt] = session.split('@');
+            return playlist(type === 'site' && openedAt === '0' ? 6100 + elapsed() : 2 + elapsed() - Number(openedAt), type === clearType ? 'live' : 'Amazon');
+        });
+        context.getAccessToken = async (channel, type) => {
+            requests.push({ type });
+            opened[type] = (opened[type] || 0) + 1;
+            return token(type + '@' + elapsed());
+        };
+        const newest = async () => {
+            const served = await context.processM3U8(nativeUrl, playlist(6100 + elapsed(), 'Amazon'), realFetch);
+            return Number(served.match(/#EXT-X-MEDIA-SEQUENCE:(\d+)/)[1]) + 2;
+        };
+        assert.equal(await newest(), 6100);
+        clearType = null;
+        for (let poll = 0; poll < 40; poll++) {
+            now += 2000;
+            await newest();
+        }
+        assert.equal(stream.ActiveBackupPlayerType, 'site');
+        assert.equal(opened.site, 2, 'the session was replaced after 60s of ads');
+        clearType = 'autoplay';
+        now += 2000;
+        assert.equal(await newest(), 6100 + elapsed(), 'the clean backup continues where the player is');
+        assert.equal(stream.ActiveBackupPlayerType, 'autoplay');
+    });
+
     test('synthetic resilience: ' + file + ' does not open a break for the markers of a finished pod', async () => {
         const start = Date.parse('2026-12-09T18:00:00Z');
         const playlist = ({ offset, title = 'live', attributes = ',DURATION=30.000' }) => '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-START:TIME-OFFSET=0\n'
