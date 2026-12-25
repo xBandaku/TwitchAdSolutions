@@ -1,3 +1,10 @@
+## Unreleased
+
+- VAFT keeps a backup in step with the player after reopening it. When a backup has carried ads for 60 seconds, VAFT opens a new session of the same type, and a session opened during an ad numbers its segments from near 0. VAFT went on using the old session's offset, so the player got numbers far below the ones it had already played. A clean backup found later was lined up with those low numbers, and the player stayed frozen on it until the next reload. The logs in issue #117 show this in three breaks (for example `last backup 0..19` on a player near 6,180), once for 32 seconds. VAFT now works out a new offset for each new session. This does not shorten the part of a break in which every backup carries ads (#90).
+- Evidence classification: synthetic edge case (preventive hardening), built from the field logs in #117.
+- Validation: a synthetic test in both formats fails before the change (the clean backup is numbered 12 instead of 6141) and passes after it. The Node suite and lint pass.
+- Versions: VAFT 68.5.61 (internal 146).
+
 ## v68.5.60 (2026-12-25)
 
 - VAFT no longer reloads the player again and again after an opening ad. Twitch puts the ad's markers into every quality of the stream, but the ad itself only into the quality that played it. After its normal reload at the end of the ad, the player opens a different quality first, which holds only live video and those markers. VAFT took that for a new ad, switched to a backup and reloaded once more, until the markers left the playlist. It now ignores markers when every listed segment is live and the marked ad was over before the newest segment. Before, the ad had to be over before the first segment.

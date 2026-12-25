@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (vaft)
 // @namespace    https://github.com/ryanbr/TwitchAdSolutions
-// @version      68.5.60
+// @version      68.5.61
 // @description  Multiple solutions for blocking Twitch ads (vaft)
 // @updateURL    https://github.com/xBandaku/TwitchAdSolutions/raw/master/vaft/vaft.user.js
 // @downloadURL  https://github.com/xBandaku/TwitchAdSolutions/raw/master/vaft/vaft.user.js
@@ -48,7 +48,7 @@
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 145;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 146;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'userscript';
     tasLog('[AD DEBUG] TwitchAdSolutions vaft v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
@@ -262,6 +262,7 @@
             LastBreakUsedEscapeHatch: false,// FastAutoplayFirstTry: set when a break commits autoplay via PreferLowQualityBackup escape hatch (= all 4 Source types contaminated this break). Read at next break's backup-search entry to prepend autoplay first. Reset when a Source-tier type wins (channel recovered).
             BackupSequenceOffset: null,
             LastServedBackupM3U8: null,// the last backup playlist handed to the player this break, before renumbering; a switch to another backup is aligned to it
+            ActiveBackupReopened: false,// the active type got a new session, which numbers its segments differently
             LoggedBackupAdOverThisBreak: false,
             CodecSwapAt: 0,// when the codec-swap reload was requested (CodecSwapSettleMs)
             BackupSessionAdSince: Object.create(null),// KeepBackupSessions: per player type, since when its cached session has carried ads; cleared when it is clean or replaced
@@ -2226,6 +2227,7 @@
                                 if (encodingsM3u8Response) {
                                     encodingsM3u8 = streamInfo.BackupEncodingsM3U8Cache[playerType] = encodingsM3u8Response;
                                     delete streamInfo.BackupSessionAdSince[playerType];
+                                    if (playerType === streamInfo.ActiveBackupPlayerType) streamInfo.ActiveBackupReopened = true;
                                     // Reset detection diagnostic counter on success — token fetched, m3u8 fetched.
                                     streamInfo.ConsecutiveTokenFetchFailures = 0;
                                     streamInfo.LoggedTokenFailureStreak = false;
@@ -2421,7 +2423,10 @@
             }
             if (backupM3u8 && streamInfo.IsShowingAd) {
                 if (AlignBackupSequence) {
-                    if (streamInfo.ActiveBackupPlayerType != backupPlayerType || streamInfo.BackupSequenceOffset === null) {
+                    // A session opened during an ad starts near 0, so without a new offset the player took everything after
+                    // it for already played and stayed frozen, even on a clean backup (#117).
+                    if (streamInfo.ActiveBackupPlayerType != backupPlayerType || streamInfo.ActiveBackupReopened || streamInfo.BackupSequenceOffset === null) {
+                        streamInfo.ActiveBackupReopened = false;
                         // Another backup continues the numbering the player got from the last one: native also counts its ad
                         // segments and each ad ends on a short one, so it runs ahead and a few seconds were shown twice
                         // (Helli24 68.23.2 field log).
@@ -4462,7 +4467,7 @@
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.60',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.61',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -5032,7 +5037,7 @@
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('vaft', '68.5.60');
+        initializeTASControls('vaft', '68.5.61');
         if (document.getElementById('seventv-extension')) {
             tasLog('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }
