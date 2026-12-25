@@ -119,7 +119,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 - **Where state goes:** declare it in `declareOptions()` (also serialized) or in the inline blob template literal.
 - **Passing window values in:** assign them after `declareOptions(self)`, e.g. `ReloadPlayerAfterAd = ${ReloadPlayerAfterAd};`.
 - **Failure mode:** hoisting a regex or touching an outer variable from these functions throws `ReferenceError` **only at runtime inside the worker** (v68.5.42 fixed one in video-swap-new's `gqlRequest`).
-- `createStreamInfo()` declares every StreamInfo field up front (81 in vaft, 37 in video-swap-new).
+- `createStreamInfo()` declares every StreamInfo field up front (83 in vaft, 37 in video-swap-new).
 
 ---
 
@@ -136,12 +136,12 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 | Script | `@version` | Internal |
 |---|---|---|
-| vaft | 68.5.61 | 146 |
+| vaft | 68.5.62 | 147 |
 | video-swap-new | 1.106 | 74 |
 | strip | 1.17 | 34 |
 | Brave helper | 1.3.9 | 13 |
 
-*(vaft 68.5.61 is not released yet; the others are as released in v68.5.60.)*
+*(Versions on `master`, all released in v68.5.62.)*
 
 ### Naming per script
 
@@ -222,7 +222,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 **Backups**
 - Committed backups are renumbered onto the native media sequence (`AlignBackupSequence`), by `#EXT-X-TWITCH-LIVE-SEQUENCE` where both playlists have it. That number is the same for the same segment in every session; program dates shift by up to a second per ad, so they are only the fallback.
-- Ad-laden backup sessions are kept for up to 60 s of ads (`KeepBackupSessions`). A session opened during an ad numbers its segments from near 0, so a reopened active type gets a new offset (`ActiveBackupReopened`, issue 117).
+- Ad-laden backup sessions are kept for up to 60 s of ads (`KeepBackupSessions`). A session opened during an ad numbers its segments from near 0, so a reopened active type gets a new offset (`ActiveBackupReopened`, issue 117). Blanked ad segments use up their numbers in the player, so a new backup's first unseen live segment is numbered after them (`LastBlankedSequence`).
 - `OpenBackupEarly` (default off) opens the first backup type (`site`) between breaks and reads its media playlist every 6 s (`readEarlyBackup`, not awaited). A break then tries it before the pinned type. A failed or ended session is dropped and retried after 60 s. Live on 2026-12-24 it stayed clean in 2 of 3 midrolls.
 - An ended backup (`#EXT-X-ENDLIST`) is refused unless no type plays at all; then the stream is over and the player gets it.
 - While every backup type is ad-laden (`AllBackupsAdLaden`), the active type is kept and poll/loading-circle early reloads are skipped.
@@ -246,7 +246,11 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 ## Current state (2026-12-25)
 
-**v68.5.60 (2026-12-25, PR 115)** — latest release, with video-swap-new 1.106
+**v68.5.62 (2026-12-25, PRs 118 and 119, issue 117)** — latest release; v68.5.61 was folded into it
+- vaft gives the active backup type a new offset when its session is reopened, because a session opened during an ad numbers its segments from near 0. Synthetic only, from the #117 field logs.
+- A clean backup found after blanked ads is numbered after them, so the player no longer skips it. Confirmed live in one streamerhouse break in a restricted setup (`embed` only, recovery limit 15 s): frozen about 102 s instead of 154. Not watched with all backup types enabled.
+
+**v68.5.60 (2026-12-25, PR 115)** — with video-swap-new 1.106
 - A preroll's markers are in every quality of the session, its segments only in the quality that played it. A reloaded player opens another quality first, so `hasOnlyLeftoverAdMarkers` now compares the ad's end with the newest segment instead of the first. This stops repeated reloads after a preroll. Tested on a capture (`tests/fixtures/paired/preroll-qualities-2026-12-25.json`).
 - The markers of a finished ad are removed from what the player gets, except the live one. The player showed its ad label for them and froze under it once.
 - When Twitch announces a midroll soon after a preroll, it resets `#EXT-X-TWITCH-LIVE-SEQUENCE` to 0 for segments it had already numbered. `getBackupSequenceOffset` treats 0 as no number and uses the dates. Tested on a capture (`live-sequence-reset-2026-12-25.json`).

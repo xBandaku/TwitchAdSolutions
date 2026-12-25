@@ -319,8 +319,49 @@ for (const file of vaftFiles) {
         assert.equal(opened.site, 2, 'the session was replaced after 60s of ads');
         clearType = 'autoplay';
         now += 2000;
-        assert.equal(await newest(), 6100 + elapsed(), 'the clean backup continues where the player is');
+        assert.equal(await newest(), 6100 + elapsed() + 2, 'the first of 3 clean segments follows the last ad segment');
         assert.equal(stream.ActiveBackupPlayerType, 'autoplay');
+    });
+
+    test('synthetic resilience: ' + file + ' numbers a clean backup after the blanked ad segments (#117)', async () => {
+        const start = Date.parse('2026-12-25T18:30:00Z');
+        let now = start;
+        const { context } = harness(file, { Date: class extends Date { static now() { return now; } }, fetch: async () => new Response('') });
+        context.ExtraBackupTypes = false;
+        const stream = registerStream(context, { IsShowingAd: true, HasConfirmedAdAttrs: true });
+        const elapsed = () => (now - start) / 2000;
+        // 14 segments of 2s; those listed after adFrom are ads.
+        const playlist = (newest, adFrom) => '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:' + (newest - 13) + '\n'
+            + (elapsed() > adFrom ? '#EXT-X-DATERANGE:CLASS="twitch-stitched-ad"\n' : '')
+            + Array.from({ length: 14 }, (_, i) => elapsed() - 13 + i).map(at => '#EXT-X-PROGRAM-DATE-TIME:' + new Date(start + at * 2000).toISOString()
+                + '\n#EXTINF:2.000,' + (at > adFrom ? 'Amazon' : 'live') + '\nhttps://fixture.invalid/' + (at > adFrom ? 'ad' : 'live') + '-' + at + '.ts\n').join('');
+        let clean = false;
+        const { realFetch } = backups(context, type => type === 'site-IOS' && clean ? playlist(9000 + elapsed(), Infinity) : playlist(400 + elapsed(), 0));
+        // Like the player: a segment whose number it has passed is never loaded.
+        let played = 0;
+        const loaded = [];
+        const poll = async () => {
+            const served = await context.processM3U8(nativeUrl, playlist(400 + elapsed(), 0), realFetch);
+            let number = Number(served.match(/#EXT-X-MEDIA-SEQUENCE:(\d+)/)[1]);
+            for (const url of served.split('\n').filter(line => line.startsWith('https:'))) {
+                if (number > played) {
+                    played = number;
+                    loaded.push(url.split('/').pop());
+                }
+                number++;
+            }
+        };
+        for (let i = 0; i < 40; i++) {
+            await poll();
+            now += 2000;
+        }
+        assert.ok(loaded.includes('ad-39.ts'), 'the recovery segments expired and the player used up the ad numbers');
+        clean = true;
+        await poll();
+        assert.equal(stream.ActiveBackupPlayerType, 'site-IOS');
+        assert.deepEqual(loaded.slice(-14).map(name => name.replace(/-.*/, '')), Array(14).fill('live'), 'the player loads the whole clean backup');
+        const live = loaded.filter(name => name.startsWith('live'));
+        assert.equal(new Set(live).size, live.length, 'nothing is shown twice');
     });
 
     test('synthetic resilience: ' + file + ' does not open a break for the markers of a finished pod', async () => {
