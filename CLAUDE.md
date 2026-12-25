@@ -119,7 +119,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 - **Where state goes:** declare it in `declareOptions()` (also serialized) or in the inline blob template literal.
 - **Passing window values in:** assign them after `declareOptions(self)`, e.g. `ReloadPlayerAfterAd = ${ReloadPlayerAfterAd};`.
 - **Failure mode:** hoisting a regex or touching an outer variable from these functions throws `ReferenceError` **only at runtime inside the worker** (v68.5.42 fixed one in video-swap-new's `gqlRequest`).
-- `createStreamInfo()` declares every StreamInfo field up front (80 in vaft, 31 in video-swap-new).
+- `createStreamInfo()` declares every StreamInfo field up front (80 in vaft, 37 in video-swap-new).
 
 ---
 
@@ -250,7 +250,8 @@ These functions are serialized with `.toString()` into the worker blob and **can
 - A preroll's markers are in every quality of the session, its segments only in the quality that played it. A reloaded player opens another quality first, so `hasOnlyLeftoverAdMarkers` now compares the ad's end with the newest segment instead of the first. This stops repeated reloads after a preroll. Tested on a capture (`tests/fixtures/paired/preroll-qualities-2026-12-25.json`).
 - The markers of a finished ad are removed from what the player gets, except the live one. The player showed its ad label for them and froze under it once.
 - When Twitch announces a midroll soon after a preroll, it resets `#EXT-X-TWITCH-LIVE-SEQUENCE` to 0 for segments it had already numbered. `getBackupSequenceOffset` treats 0 as no number and uses the dates. Tested on a capture (`live-sequence-reset-2026-12-25.json`).
-- video-swap-new tries three more web types, because popout, mobile_web and embed all turned to ads in one streamerhouse midroll and it froze.
+- video-swap-new checks a cached backup for ads before serving it, moves on to the next type, and starts another round 10 s after all types had ads (`BackupSearchStartedAt`). It also tries three more web types. Seen working in two streamerhouse midrolls on 2026-12-25; in a third every new session had the ad and it froze for about 90 s.
+- Measured on 2026-12-25 in 4 midrolls (288 sessions, signed out): backups asked for with the page's device ID stayed clean as often as with a new one (118 and 110 of 144), and opening them up to 60 s into the break made no difference.
 
 **v68.5.59 (2026-12-24, PRs 112 and 113)** — latest release
 - Backups are lined up by `#EXT-X-TWITCH-LIVE-SEQUENCE`, ended backups are refused unless nothing plays, vaft warns about Twitch's page-side web player, and `openBackupEarly` (default off) keeps one backup open between breaks. Ideas come from the `twitch-adblock` topic repos; README credits them and says which licenses rule out copying code. The numbering is tested on a paired live capture, the open backup was watched in three midrolls (clean in two), the rest is synthetic only (`tests/topic-ports.test.js`).
