@@ -141,7 +141,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 | strip | 1.17 | 34 |
 | Brave helper | 1.3.9 | 13 |
 
-*(Versions on `master`. vaft 68.5.60 and video-swap-new 1.106 are not released yet; the rest is in v68.5.59.)*
+*(Versions on `master`, all released in v68.5.60.)*
 
 ### Naming per script
 
@@ -246,14 +246,14 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 ## Current state (2026-12-25)
 
-**Unreleased: vaft 68.5.60, video-swap-new 1.106**
+**v68.5.60 (2026-12-25, PR 115)** — latest release, with video-swap-new 1.106
 - A preroll's markers are in every quality of the session, its segments only in the quality that played it. A reloaded player opens another quality first, so `hasOnlyLeftoverAdMarkers` now compares the ad's end with the newest segment instead of the first. This stops repeated reloads after a preroll. Tested on a capture (`tests/fixtures/paired/preroll-qualities-2026-12-25.json`).
 - The markers of a finished ad are removed from what the player gets, except the live one. The player showed its ad label for them and froze under it once.
 - When Twitch announces a midroll soon after a preroll, it resets `#EXT-X-TWITCH-LIVE-SEQUENCE` to 0 for segments it had already numbered. `getBackupSequenceOffset` treats 0 as no number and uses the dates. Tested on a capture (`live-sequence-reset-2026-12-25.json`).
 - video-swap-new checks a cached backup for ads before serving it, moves on to the next type, and starts another round 10 s after all types had ads (`BackupSearchStartedAt`). It also tries three more web types. On 2026-12-25 it played through 3 of 7 streamerhouse midrolls and froze for 31-81 s in the other 4. vaft played all 3 it saw there (`site`).
 - Measured on 2026-12-25 in 4 midrolls (288 sessions, signed out): backups asked for with the page's device ID stayed clean as often as with a new one (118 and 110 of 144), and opening them up to 60 s into the break made no difference. Going back to the backup of an earlier break did not help video-swap-new either (froze in 2 of 2). Both were tried and left out.
 
-**v68.5.59 (2026-12-24, PRs 112 and 113)** — latest release
+**v68.5.59 (2026-12-24, PRs 112 and 113)**
 - Backups are lined up by `#EXT-X-TWITCH-LIVE-SEQUENCE`, ended backups are refused unless nothing plays, vaft warns about Twitch's page-side web player, and `openBackupEarly` (default off) keeps one backup open between breaks. Ideas come from the `twitch-adblock` topic repos; README credits them and says which licenses rule out copying code. The numbering is tested on a paired live capture, the open backup was watched in three midrolls (clean in two), the rest is synthetic only (`tests/topic-ports.test.js`).
 - The uBlock files of video-swap-new and the Brave helper load again: uBlock had cut them off at their first blank line. Shown with uBlock's own parser, not in a browser.
 

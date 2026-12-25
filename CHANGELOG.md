@@ -1,4 +1,4 @@
-## Unreleased
+## v68.5.60 (2026-12-25)
 
 - VAFT no longer reloads the player again and again after an opening ad. Twitch puts the ad's markers into every quality of the stream, but the ad itself only into the quality that played it. After its normal reload at the end of the ad, the player opens a different quality first, which holds only live video and those markers. VAFT took that for a new ad, switched to a backup and reloaded once more, until the markers left the playlist. It now ignores markers when every listed segment is live and the marked ad was over before the newest segment. Before, the ad had to be over before the first segment.
 - VAFT removes the markers of an ad that is over from the playlist it gives the player, and keeps the one that says the stream is live again. Twitch's player shows its ad label for those markers. In one live run of 68.5.59's logic it froze for 28 seconds under that label after the ad had ended. ryanbr's version and TTV-AB drop finished markers too.
