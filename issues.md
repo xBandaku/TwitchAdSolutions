@@ -72,7 +72,7 @@ The scripts can reload the player when entering or leaving ads. On some systems 
 > [!WARNING]
 > There currently isn't any fix for this. Try a different script / solution.
 
-If you open a stream while a preroll is playing and every backup player type also carries ads, `vaft` has nothing ad-free to show, so the player stays black until the break ends. In December 2026 tests on a busy channel this lasted about 45 seconds for a 3-ad preroll. A break that starts while you are already watching freezes on the last frame instead. `video-swap-new` has the same limit: on 25 December 2026 it froze for about 90 seconds in one mid-stream break where every stream it opened had the ad.
+If you open a stream while a preroll is playing and every backup player type also carries ads, `vaft` has nothing ad-free to show, so the player stays black until the break ends. In December 2026 tests on a busy channel this lasted about 45 seconds for a 3-ad preroll. A break that starts while you are already watching freezes on the last frame instead. `video-swap-new` has the same limit: on 25 December 2026 it froze for 31 to 81 seconds in 4 of 7 mid-stream breaks on one channel, while `vaft` played on.
 
 ---
 
