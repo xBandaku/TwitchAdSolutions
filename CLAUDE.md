@@ -21,7 +21,7 @@
 6. [Evidence rules](#evidence-rules)
 7. [vaft behaviour worth knowing](#vaft-behaviour-worth-knowing)
 8. [Gotchas](#gotchas)
-9. [Current state](#current-state-2026-12-21)
+9. [Current state](#current-state-2026-12-24)
 10. [Keeping docs in sync](#keeping-docs-in-sync)
 11. [Git and PRs](#git-and-prs)
 12. [Agent skills](#agent-skills)
@@ -141,7 +141,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 | strip | 1.17 | 34 |
 | Brave helper | 1.3.9 | 13 |
 
-*(Versions on `master`. v68.5.58 released video-swap-new 1.103 and Brave helper 1.3.8.)*
+*(Versions on `master`, all released in v68.5.59.)*
 
 ### Naming per script
 
@@ -244,9 +244,13 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 ---
 
-## Current state (2026-12-21)
+## Current state (2026-12-24)
 
-**v68.5.58 (2026-12-21, PR 109)** — latest release
+**v68.5.59 (2026-12-24, PRs 112 and 113)** — latest release
+- Backups are lined up by `#EXT-X-TWITCH-LIVE-SEQUENCE`, ended backups are refused unless nothing plays, vaft warns about Twitch's page-side web player, and `openBackupEarly` (default off) keeps one backup open between breaks. Ideas come from the `twitch-adblock` topic repos; README credits them and says which licenses rule out copying code. The numbering is tested on a paired live capture, the open backup was watched in three midrolls (clean in two), the rest is synthetic only (`tests/topic-ports.test.js`).
+- The uBlock files of video-swap-new and the Brave helper load again: uBlock had cut them off at their first blank line. Shown with uBlock's own parser, not in a browser.
+
+**v68.5.58 (2026-12-21, PR 109)**
 - Ports from ryanbr (reviewed to 68.5.144) and Helli24 (to 68.24.0): Android and mini-player backups, replay (VOD) ad blocking, own `play_session_id` per backup, signed-in fallback on refused tokens, backup-to-backup numbering, hard codec-swap reload, error-screen reload. Confirmed live on 2026-12-21 (logged out, Chrome): `site` and `site-android` backups, live-marker backups, replay ad requests, error-screen reload. Signed in (Windows Chrome): `picture-by-picture+login` was clean in 15 of 15 breaks, `site-android+login` had ads in every preroll and turned to ads 2-6 s into midrolls. Synthetic only (`tests/upstream-ports.test.js`): ad-stitched replays, refused tokens, leftover markers, HEVC/AV1 reload.
 - Twitch sends `Authorization: undefined` when logged out, so test for `OAuth ` instead of truthiness. Its error screen is `[data-a-target="player-overlay-content-gate"]`.
 
