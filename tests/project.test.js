@@ -364,7 +364,9 @@ for (const script of scripts) {
         assert.ok(text.includes('// ==/UserScript=='));
         assert.match(metadata.get('version'), /^\d+(?:\.\d+)+(?:[a-zA-Z][\w.-]*)?$/);
         assert.equal(metadata.get('run-at'), 'document-start');
-        assert.equal(metadata.get('match'), '*://*.twitch.tv/*');
+        const httpsOnly = script.file.startsWith('vaft/') || script.file.startsWith('strip/');
+        assert.equal(metadata.get('match'), httpsOnly ? 'https://*.twitch.tv/*' : '*://*.twitch.tv/*');
+        if (httpsOnly) assert.equal(metadata.get('inject-into'), 'page');
         assert.equal(metadata.get('namespace'), 'https://github.com/xBandaku/TwitchAdSolutions');
         for (const key of ['updateURL', 'downloadURL']) {
             const url = new URL(metadata.get(key));

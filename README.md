@@ -42,7 +42,7 @@ A third script, [strip](https://raw.githubusercontent.com/xBandaku/TwitchAdSolut
 
 1. Install [Violentmonkey](https://violentmonkey.github.io/), [Tampermonkey](https://www.tampermonkey.net/) or [Userscripts for Safari](https://apps.apple.com/us/app/userscripts/id1463298887). Greasemonkey does not work.
 2. Open the vaft **Install** link above and confirm. If the browser downloads the file instead, import it from the manager's dashboard.
-3. Reload Twitch.
+3. Reload Twitch. vaft, strip and the Brave helper match `https://*.twitch.tv/*` only.
 
 If you already installed a userscript from this fork, remove it and install it again. The scripts now use the namespace `https://github.com/xBandaku/TwitchAdSolutions`, so the manager treats them as a different script from the earlier install.
 

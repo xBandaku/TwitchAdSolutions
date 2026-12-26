@@ -20,8 +20,8 @@ twitch-brave-fix.js text/javascript
         if (_clipHost === 'clips.twitch.tv' || /^\/[^/]+\/clip\/[^/]+/.test(_clipPath)) return;
     }
     'use strict';
-    const ourVersion = 14;
-    console.log('[TwitchBraveFix-uBO] v1.3.10 loading');
+    const ourVersion = 15;
+    console.log('[TwitchBraveFix-uBO] v1.3.11 loading');
     // The userscript can add its retry transport after this diagnostic helper loads.
     const activeBraveFixVersion = window.twitchBraveFixVersion ?? window.twitchBraveFixRetryVersion;
     if (typeof activeBraveFixVersion !== 'undefined') {
@@ -144,7 +144,11 @@ twitch-brave-fix.js text/javascript
         }
         return response;
     }
-    window.fetch = function _braveFixFetchUbo(input, init) {
+    function maskAsNative(fn, name) {
+        fn.toString = () => 'function ' + name + '() { [native code] }';
+        return fn;
+    }
+    window.fetch = maskAsNative(function _braveFixFetchUbo(input, init) {
         try {
             const url = typeof input === 'string' ? input : (input && input.url) || '';
             if (!isInterceptable(url)) return realFetch.call(this, input, init);
@@ -152,6 +156,6 @@ twitch-brave-fix.js text/javascript
         } catch (e) {
             return Promise.reject(e);
         }
-    };
+    }, 'fetch');
     console.log('[TwitchBraveFix-uBO] navigator.brave hidden + userAgentData rebranded + diagnostic fetch hook installed');
 })();

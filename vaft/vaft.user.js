@@ -1,12 +1,12 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (vaft)
 // @namespace    https://github.com/xBandaku/TwitchAdSolutions
-// @version      68.5.64
+// @version      68.5.65
 // @description  Multiple solutions for blocking Twitch ads (vaft)
 // @updateURL    https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/vaft.user.js
 // @downloadURL  https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/vaft.user.js
 // @author       https://github.com/cleanlock/VideoAdBlockForTwitch#credits
-// @match        *://*.twitch.tv/*
+// @match        https://*.twitch.tv/*
 // @run-at       document-start
 // @inject-into  page
 // @grant        none
@@ -48,7 +48,7 @@
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 149;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 150;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'userscript';
     tasLog('[AD DEBUG] TwitchAdSolutions vaft v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined') {
@@ -411,6 +411,7 @@
             originalRevokeObjectURL = URL.revokeObjectURL;
             URL.revokeObjectURL = maskAsNative(function(url) {
                 if (url === injectedBlobUrl) return;
+                if (getWasmWorkerJs.cache) delete getWasmWorkerJs.cache[url];
                 return originalRevokeObjectURL.call(this, url);
             }, 'revokeObjectURL');
             URL.revokeObjectURL.__tasMasked = true;
@@ -469,6 +470,7 @@
                     ${triggerEarlyReloadIfNeeded.toString()}
                     ${postStreamMessage.toString()}
                     ${hookWorkerFetch.toString()}
+                    ${rewrittenPlaylistResponse.toString()}
                     ${declareOptions.toString()}
                     ${reportTASRequest.toString()}
                     ${tasLog.toString()}
@@ -525,19 +527,19 @@
                     ClientVersion = ${ClientVersion ? JSON.stringify(ClientVersion) : null};
                     ClientSession = ${ClientSession ? JSON.stringify(ClientSession) : null};
                     self.addEventListener('message', function(e) {
-                        if (e.data.key == 'UpdateClientVersion') {
+                        if (e.data?.key == 'UpdateClientVersion') {
                             ClientVersion = e.data.value;
-                        } else if (e.data.key == 'UpdateClientSession') {
+                        } else if (e.data?.key == 'UpdateClientSession') {
                             ClientSession = e.data.value;
-                        } else if (e.data.key == 'UpdateClientId') {
+                        } else if (e.data?.key == 'UpdateClientId') {
                             ClientID = e.data.value;
-                        } else if (e.data.key == 'UpdateDeviceId') {
+                        } else if (e.data?.key == 'UpdateDeviceId') {
                             GQLDeviceID = e.data.value;
-                        } else if (e.data.key == 'UpdateClientIntegrityHeader') {
+                        } else if (e.data?.key == 'UpdateClientIntegrityHeader') {
                             ClientIntegrityHeader = e.data.value;
-                        } else if (e.data.key == 'UpdateAuthorizationHeader') {
+                        } else if (e.data?.key == 'UpdateAuthorizationHeader') {
                             AuthorizationHeader = e.data.value;
-                        } else if (e.data.key == 'FetchResponse') {
+                        } else if (e.data?.key == 'FetchResponse') {
                             const responseData = e.data.value;
                             if (pendingFetchRequests.has(responseData.id)) {
                                 const { resolve, reject, timeoutId } = pendingFetchRequests.get(responseData.id);
@@ -564,9 +566,9 @@
                                     }
                                 }
                             }
-                        } else if (e.data.key == 'TriggeredPlayerReload') {
+                        } else if (e.data?.key == 'TriggeredPlayerReload') {
                             HasTriggeredPlayerReload = true;
-                        } else if (e.data.key == 'ReloadSkipped') {
+                        } else if (e.data?.key == 'ReloadSkipped') {
                             // Main thread refused the reload (player healthy) — clear the
                             // early-reload flags so we can re-fire if the player later stalls.
                             // Without this clear, the worker's EarlyReloadTriggered /
@@ -586,10 +588,10 @@
                             if (cleared) {
                                 tasLog('[AD DEBUG] Reload skipped by main thread (player healthy) — early reload state cleared, can retry');
                             }
-                        } else if (e.data.key == 'SimulateAds') {
+                        } else if (e.data?.key == 'SimulateAds') {
                             SimulatedAdsDepth = e.data.value;
                             console.log('SimulatedAdsDepth: ' + SimulatedAdsDepth);
-                        } else if (e.data.key == 'AllSegmentsAreAdSegments') {
+                        } else if (e.data?.key == 'AllSegmentsAreAdSegments') {
                             AllSegmentsAreAdSegments = !AllSegmentsAreAdSegments;
                             console.log('AllSegmentsAreAdSegments: ' + AllSegmentsAreAdSegments);
                         }
@@ -622,9 +624,9 @@
                     if (!isCurrentStreamMessage(this, e.data)) return;
                     if (e.data.sessionId < latestStreamSession) return;
                     if (e.data.sessionId) latestStreamSession = e.data.sessionId;
-                    if (e.data.key === 'TASLog') { recordTASLog(e.data.text); return; }
-                    if (e.data.key === 'TASDiagnostic') recordTASDiagnostic(e.data);
-                    if (e.data.key == 'UpdateAdBlockBanner') {
+                    if (e.data?.key === 'TASLog') { recordTASLog(e.data.text); return; }
+                    if (e.data?.key === 'TASDiagnostic') recordTASDiagnostic(e.data);
+                    if (e.data?.key == 'UpdateAdBlockBanner') {
                         updateAdblockBanner(e.data);
                         // Track backup stream switches (start and end of ad break)
                         if (e.data.hasAds !== !!playerBufferState.inAdBreak) {
@@ -640,15 +642,15 @@
                         if (e.data.hasAds && (driftCatchUpInterval || driftCatchUpTimeout)) {
                             stopDriftCorrection();
                         }
-                    } else if (e.data.key == 'PauseResumePlayer') {
+                    } else if (e.data?.key == 'PauseResumePlayer') {
                         doTwitchPlayerTask(true, false, e.data.kind);
-                    } else if (e.data.key == 'ReloadPlayer') {
+                    } else if (e.data?.key == 'ReloadPlayer') {
                         doTwitchPlayerTask(false, true, e.data.kind);
                     }
                 });
                 this.addEventListener('message', async event => {
                     if (!twitchWorkers.includes(this)) return;
-                    if (event.data.key == 'FetchRequest') {
+                    if (event.data?.key == 'FetchRequest') {
                         const fetchRequest = event.data.value;
                         const responseData = await handleWorkerFetchRequest(fetchRequest, this);
                         if (!twitchWorkers.includes(this)) return;
@@ -660,11 +662,16 @@
                 });
                 // IVS WASM crashes can emit several error events. Deduplicate per worker.
                 // Recovery calls the main reload path directly and bypasses the worker's
-                // reload cooldown; there is no guard across successive crashed workers.
+                // reload cooldown, so a page-level cap stops successive crashed workers
+                // from looping hard reloads.
                 let crashed = false;
                 this.addEventListener('error', (e) => {
                     if (crashed || !twitchWorkers.includes(this)) return;
                     crashed = true;
+                    if (!allowWorkerCrashReload()) {
+                        tasLog('[AD DEBUG] IVS WASM worker crashed: ' + ((e && e.message) || 'unknown error') + ' — crash recovery rate-limited');
+                        return;
+                    }
                     tasLog('[AD DEBUG] IVS WASM worker crashed: ' + ((e && e.message) || 'unknown error') + ' — triggering hard reload to recover');
                     try { doTwitchPlayerTask(false, true, 'early'); } catch (err) {
                         tasLog('[AD DEBUG] Worker crash recovery failed: ' + err.message);
@@ -705,6 +712,7 @@
     function getWasmWorkerJs(twitchBlobUrl) {
         if (!getWasmWorkerJs.cache) {
             getWasmWorkerJs.cache = Object.create(null);
+            getWasmWorkerJs.order = [];
         }
         if (getWasmWorkerJs.cache[twitchBlobUrl]) {
             return getWasmWorkerJs.cache[twitchBlobUrl];
@@ -715,7 +723,28 @@
         req.send();
         const text = req.responseText;
         getWasmWorkerJs.cache[twitchBlobUrl] = text;
+        getWasmWorkerJs.order.push(twitchBlobUrl);
+        while (getWasmWorkerJs.order.length > 8) {
+            delete getWasmWorkerJs.cache[getWasmWorkerJs.order.shift()];
+        }
         return text;
+    }
+    function allowWorkerCrashReload(now = Date.now()) {
+        if (allowWorkerCrashReload.lastAt && now - allowWorkerCrashReload.lastAt < 30000) return false;
+        allowWorkerCrashReload.lastAt = now;
+        return true;
+    }
+    function rewrittenPlaylistResponse(body, response) {
+        const rewritten = new Response(body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: response.headers
+        });
+        // IVS validates response metadata that the constructor cannot set.
+        Object.defineProperty(rewritten, 'url', { value: response.url || '', configurable: true });
+        Object.defineProperty(rewritten, 'redirected', { value: !!response.redirected, configurable: true });
+        Object.defineProperty(rewritten, 'type', { value: response.type || 'basic', configurable: true });
+        return rewritten;
     }
     // Resolve against the fetched playlist, including redirects and inline HLS URIs.
     function resolvePlaylistUrls(textStr, playlistUrl) {
@@ -754,7 +783,7 @@
                     if (response.status !== 200) return response;
                     const master = await response.clone().text();
                     const swapped = await swapReplayAdPlaylists(replayVideoId, master, realFetch);
-                    return swapped === master ? response : new Response(swapped);
+                    return swapped === master ? response : rewrittenPlaylistResponse(swapped, response);
                 }
                 if (!parsedRequestUrl.pathname.includes('/channel/hls/') && (StreamInfosByUrl[url] || parsedRequestUrl.pathname.endsWith('.m3u8'))) {
                     const requestedStream = StreamInfosByUrl[url];
@@ -771,7 +800,7 @@
                         return response;
                     }
                     void response.body?.cancel().catch(() => {});
-                    return new Response(rewritten);
+                    return rewrittenPlaylistResponse(rewritten, response);
                 } else if (url.includes('/channel/hls/') && !url.includes('picture-by-picture')) {
                     V2API = url.includes('/api/v2/');
                     const parsedUrl = new URL(url);
@@ -788,7 +817,7 @@
                             if (response.status == 200) {
                                 const encodingsM3u8 = resolvePlaylistUrls(await response.text(), response.url || url);
                                 const serverTime = getServerTimeFromM3u8(encodingsM3u8);
-                                if (masterRequestId !== MasterRequestSequence) { resolve(new Response(encodingsM3u8)); return; }
+                                if (masterRequestId !== MasterRequestSequence) { resolve(rewrittenPlaylistResponse(encodingsM3u8, response)); return; }
                                 let streamInfo = StreamInfos[channelName];
                                 if (streamInfo != null && streamInfo.EncodingsM3U8 != null) {
                                     // Timeouts, network errors, 5xx and 429 keep the active break. Only a missing
@@ -801,7 +830,7 @@
                                     }
                                     if (cachedGone) streamInfo = null;
                                 }
-                                if (masterRequestId !== MasterRequestSequence) { resolve(new Response(encodingsM3u8)); return; }
+                                if (masterRequestId !== MasterRequestSequence) { resolve(rewrittenPlaylistResponse(encodingsM3u8, response)); return; }
                                 if (streamInfo == null || streamInfo.EncodingsM3U8 == null) {
                                     // Clear reload-pending flag from a prior stream session — without this,
                                     // a reload triggered on the previous channel bleeds into the new channel's
@@ -911,7 +940,7 @@
                                 // first end-of-break reload of every new channel to be blocked by
                                 // cooldown — the cooldown check treated the session-creation timestamp
                                 // as a recent reload, even though no reload had actually occurred.
-                                resolve(new Response(replaceServerTimeInM3u8(streamInfo.IsUsingModifiedM3U8 ? streamInfo.ModifiedM3U8 : streamInfo.EncodingsM3U8, serverTime)));
+                                resolve(rewrittenPlaylistResponse(replaceServerTimeInM3u8(streamInfo.IsUsingModifiedM3U8 ? streamInfo.ModifiedM3U8 : streamInfo.EncodingsM3U8, serverTime), response));
                             } else {
                                 resolve(response);
                             }
@@ -1074,7 +1103,8 @@
             for (const line of m3u8.split('\n')) {
                 const tag = line.trim();
                 if (remaining > 0) {
-                    if (tag.startsWith('#EXTINF') || tag.startsWith('#EXT-X-PROGRAM-DATE-TIME') || tag.startsWith('#EXT-X-BYTERANGE')) {
+                    if (tag.startsWith('#EXTINF') || tag.startsWith('#EXT-X-PROGRAM-DATE-TIME') || tag.startsWith('#EXT-X-BYTERANGE')
+                        || tag.startsWith('#EXT-X-PART:') || tag.startsWith('#EXT-X-PRELOAD-HINT:') || tag.startsWith('#EXT-X-TWITCH-PREFETCH:')) {
                         continue;
                     }
                     if (tag === '#EXT-X-DISCONTINUITY') {
@@ -1513,7 +1543,7 @@
         if (hasStrippedAdSegments) {
             for (let i = 0; i < lines.length; i++) {
                 // No low latency during ads (otherwise it's possible for the player to prefetch and display ad segments)
-                if (lines[i].startsWith('#EXT-X-TWITCH-PREFETCH:') || lines[i].startsWith('#EXT-X-PRELOAD-HINT:')) {
+                if (lines[i].startsWith('#EXT-X-PART:') || lines[i].startsWith('#EXT-X-TWITCH-PREFETCH:') || lines[i].startsWith('#EXT-X-PRELOAD-HINT:')) {
                     lines[i] = '';
                 }
             }
@@ -1776,6 +1806,8 @@
                 const response = await gqlRequest({ query: 'query { video(id: "' + videoId + '") { seekPreviewsURL } }' }, BackupRequestTimeout, signedOut);
                 if (response.status !== 200) throw new Error('GQL HTTP ' + response.status);
                 ReplayDvrBases[videoId] = getReplayDvrBase((await response.json())?.data?.video?.seekPreviewsURL);
+                const replayIds = Object.keys(ReplayDvrBases);
+                if (replayIds.length > 32) delete ReplayDvrBases[replayIds[0]];
             }
             const base = ReplayDvrBases[videoId];
             if (!base) throw new Error('no replay folder known');
@@ -3078,7 +3110,13 @@
                 const key = x.substring(0, idx);
                 const value = x.substring(idx + 1);
                 const num = Number(value);
-                return [key, Number.isNaN(num) ? value.startsWith('"') ? JSON.parse(value) : value : num];
+                if (!Number.isNaN(num)) return [key, num];
+                if (!value.startsWith('"')) return [key, value];
+                try {
+                    return [key, JSON.parse(value)];
+                } catch {
+                    return [key, value];
+                }
             }));
     }
     function getBackupMasterUrl(streamInfo, candidate, token) {
@@ -3958,7 +3996,9 @@
     }
     // Hide Twitch's ad break / Turbo promo / stream display ad overlays when we're already blocking ads
     function hideTwitchAdOverlays() {
-        if (!cachedPlayerRootDiv || !cachedPlayerRootDiv.isConnected) return;
+        if (!cachedPlayerRootDiv || !cachedPlayerRootDiv.isConnected) {
+            cachedPlayerRootDiv = document.querySelector('.video-player');
+        }
         // Hide stream display ad (SDA) wrapper
         const sdaElements = document.querySelectorAll('[data-test-selector="sda-wrapper"]');
         for (let i = 0; i < sdaElements.length; i++) {
@@ -3996,22 +4036,25 @@
             if (adHost && vid !== primaryVideo) {
                 // Re-assert every tick rather than marking once: a React re-render can drop the
                 // inline style while keeping the element, and a one-shot marker would never re-hide it.
-                vid.style.setProperty('display', 'none', 'important');
-                try { vid.muted = true; if (!vid.paused) vid.pause(); } catch {}
                 if (!vid.dataset.tasAdHidden) {
                     // '1', not '': dataset returns the empty string as-is, which is falsy —
                     // the dedup, the restore branch and getPlayerVideoElement() would all misread it.
+                    vid.dataset.tasWasMuted = vid.muted ? '1' : '0';
                     vid.dataset.tasAdHidden = '1';
                     tasLog('[AD DEBUG] Hidden separate Twitch video ad (' + adHost + ') — issue #249');
                 }
+                vid.style.setProperty('display', 'none', 'important');
+                try { vid.muted = true; if (!vid.paused) vid.pause(); } catch {}
             } else if (vid.dataset.tasAdHidden && !adHost) {
                 // Twitch RECYCLES <video> nodes: an element that held an ad can later be handed real
                 // content. Without this it would stay display:none + muted forever — invisible content.
                 // Deliberately not gated on the primary check, so an element promoted to primary is
                 // still restored. Mirrors TTV-AB v12.0.2 ("safely restores videos that Twitch reuses").
+                const wasMuted = vid.dataset.tasWasMuted === '1';
                 delete vid.dataset.tasAdHidden;
+                delete vid.dataset.tasWasMuted;
                 vid.style.removeProperty('display');
-                try { vid.muted = false; } catch {}
+                try { vid.muted = wasMuted; } catch {}
                 tasLog('[AD DEBUG] Restored recycled <video> — source is no longer an ad (#249)');
             }
         }
@@ -4034,9 +4077,18 @@
             if (adBlockDiv == null) {
                 adBlockDiv = document.createElement('div');
                 adBlockDiv.className = 'tas-adblock-overlay';
-                adBlockDiv.innerHTML = '<div class="player-adblock-notice" style="color: white; background-color: rgba(0, 0, 0, 0.8); position: absolute; top: 0px; left: 0px; padding: 5px;"><p></p></div>';
+                adBlockDiv.setAttribute('role', 'status');
+                adBlockDiv.setAttribute('aria-live', 'polite');
+                adBlockDiv.style.pointerEvents = 'none';
+                adBlockDiv.style.zIndex = '10';
+                const notice = document.createElement('div');
+                notice.className = 'player-adblock-notice';
+                notice.style.cssText = 'color: white; background-color: rgba(0, 0, 0, 0.8); position: absolute; top: 0px; left: 0px; padding: 5px;';
+                const bannerText = document.createElement('p');
+                notice.appendChild(bannerText);
+                adBlockDiv.appendChild(notice);
                 adBlockDiv.style.display = 'none';
-                adBlockDiv.P = adBlockDiv.querySelector('p');
+                adBlockDiv.P = bannerText;
                 playerRootDiv.appendChild(adBlockDiv);
             }
             if (adBlockDiv != null) {
@@ -4606,6 +4658,12 @@
         const timeoutMs = fetchRequest.timeout ?? 5000;
         const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
         try {
+            let gqlUrl;
+            try { gqlUrl = new URL(fetchRequest.url); } catch {}
+            if (gqlUrl?.origin !== 'https://gql.twitch.tv' || gqlUrl.pathname !== '/gql' || gqlUrl.username || gqlUrl.password) {
+                clearTimeout(timeoutId);
+                return { id: fetchRequest.id, error: 'Worker fetch blocked: URL is not https://gql.twitch.tv/gql' };
+            }
             const response = await window.realFetch(fetchRequest.url, {
                 ...fetchRequest.options,
                 signal: controller.signal
@@ -4817,7 +4875,7 @@
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.64',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.65',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -4923,11 +4981,11 @@
             if (data.quality !== undefined) entry.quality = /^\d{1,5}x\d{1,5}$/.test(data.quality) ? data.quality : 'unknown';
             if (Number.isFinite(data.durationMs)) entry.durationMs = Math.min(60000, Math.max(0, data.durationMs));
             if (data.event === 'reload-request') {
-                entry.reason = ['early', 'worker-error', 'worker-recovery', 'untracked-ads', 'live-recording', 'normal'].includes(data.reason) ? data.reason : 'normal';
+                entry.reason = ['early', 'worker-error', 'worker-recovery', 'untracked-ads', 'codec-swap', 'player-error', 'live-recording', 'normal'].includes(data.reason) ? data.reason : 'normal';
                 state.current.recovery = entry.reason;
             }
             if (data.event === 'deferred-task') {
-                entry.reason = ['early', 'worker-error', 'worker-recovery', 'untracked-ads', 'live-recording', 'normal', 'pause-play'].includes(data.reason) ? data.reason : 'normal';
+                entry.reason = ['early', 'worker-error', 'worker-recovery', 'untracked-ads', 'codec-swap', 'player-error', 'live-recording', 'normal', 'pause-play'].includes(data.reason) ? data.reason : 'normal';
             }
             if (data.event === 'backup-selected') {
                 state.current.backup = entry.playerType || 'unknown';
@@ -5388,7 +5446,7 @@
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('vaft', '68.5.64');
+        initializeTASControls('vaft', '68.5.65');
         if (document.getElementById('seventv-extension')) {
             tasLog('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }

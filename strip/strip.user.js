@@ -1,19 +1,19 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (strip) - BAD, DON'T USE THIS
 // @namespace    https://github.com/xBandaku/TwitchAdSolutions
-// @version      1.18
+// @version      1.19
 // @description  Multiple solutions for blocking Twitch ads (strip)
 // @updateURL    https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/strip/strip.user.js
 // @downloadURL  https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/strip/strip.user.js
 // @author       pixeltris (original), ryanbr (fork)
-// @match        *://*.twitch.tv/*
+// @match        https://*.twitch.tv/*
 // @run-at       document-start
 // @inject-into  page
 // @grant        none
 // ==/UserScript==
 (function() {
     'use strict';
-    const ourTwitchAdSolutionsVersion = 35;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 36;// Used to prevent conflicts with outdated versions of the scripts
     if (typeof window.twitchAdSolutionsVersion !== 'undefined') {
         console.log("skipping strip as there's another script active. ourVersion:" + ourTwitchAdSolutionsVersion + " activeVersion:" + window.twitchAdSolutionsVersion);
         return;
@@ -35,6 +35,7 @@
     let localStorageHookFailed = false;
     let adBlockDiv = null;
     const twitchWorkers = [];
+    let injectedBlobUrl = null;
     const workerStringConflicts = [
         'twitch',
         'isVariantA'// TwitchNoSub
@@ -125,6 +126,8 @@
                     ${resolvePlaylistUrls.toString()}
                     ${getVariantUrls.toString()}
                     ${hookWorkerFetch.toString()}
+                    ${rewrittenPlaylistResponse.toString()}
+                    ${rememberBounded.toString()}
                     ${declareOptions.toString()}
                     ${getWasmWorkerJs.toString()}
                     ${getServerTimeFromM3u8.toString()}
@@ -132,20 +135,24 @@
                     const workerString = getWasmWorkerJs(${JSON.stringify(String(twitchBlobUrl))});
                     declareOptions(self);
                     hookWorkerFetch();
-                    eval(workerString);
+                    try { eval(workerString); } catch (e) { console.error('[AD DEBUG] Worker eval failed — Twitch player logic not loaded:', e); }
                 `;
                 if (alreadyHooked) {
                     super(twitchBlobUrl, options);
                     console.log('[AD DEBUG] Worker already hooked — reusing without re-injection');
                 } else {
-                    super(URL.createObjectURL(new Blob([newBlobStr])), options);
+                    if (injectedBlobUrl) {
+                        try { URL.revokeObjectURL(injectedBlobUrl); } catch {}
+                    }
+                    injectedBlobUrl = URL.createObjectURL(new Blob([newBlobStr]));
+                    super(injectedBlobUrl, options);
                 }
                 twitchWorkers.length = 0;
                 twitchWorkers.push(this);
                 this.addEventListener('message', (e) => {
-                    if (e.data.key == 'ReloadPlayer') {
+                    if (e.data?.key == 'ReloadPlayer') {
                         reloadTwitchPlayer();
-                    } else if (e.data.key == 'UpdateAdBlockBannerStripping') {
+                    } else if (e.data?.key == 'UpdateAdBlockBannerStripping') {
                         if (adBlockDiv == null || !adBlockDiv.isConnected) {
                             adBlockDiv = getAdBlockDiv();
                         }
@@ -171,9 +178,18 @@
                         if (adBlockDiv == null) {
                             adBlockDiv = document.createElement('div');
                             adBlockDiv.className = 'tas-adblock-overlay';
-                            adBlockDiv.innerHTML = '<div class="player-adblock-notice" style="color: white; background-color: rgba(0, 0, 0, 0.8); position: absolute; top: 0px; left: 0px; padding: 5px;"><p></p></div>';
+                            adBlockDiv.setAttribute('role', 'status');
+                            adBlockDiv.setAttribute('aria-live', 'polite');
+                            adBlockDiv.style.pointerEvents = 'none';
+                            adBlockDiv.style.zIndex = '10';
+                            const notice = document.createElement('div');
+                            notice.className = 'player-adblock-notice';
+                            notice.style.cssText = 'color: white; background-color: rgba(0, 0, 0, 0.8); position: absolute; top: 0px; left: 0px; padding: 5px;';
+                            const bannerText = document.createElement('p');
+                            notice.appendChild(bannerText);
+                            adBlockDiv.appendChild(notice);
                             adBlockDiv.style.display = 'none';
-                            adBlockDiv.P = adBlockDiv.querySelector('p');
+                            adBlockDiv.P = bannerText;
                             playerRootDiv.appendChild(adBlockDiv);
                         }
                     }
@@ -223,6 +239,22 @@
         }
         return urls;
     }
+    function rewrittenPlaylistResponse(body, response) {
+        const rewritten = new Response(body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: response.headers
+        });
+        Object.defineProperty(rewritten, 'url', { value: response.url || '', configurable: true });
+        Object.defineProperty(rewritten, 'redirected', { value: !!response.redirected, configurable: true });
+        Object.defineProperty(rewritten, 'type', { value: response.type || 'basic', configurable: true });
+        return rewritten;
+    }
+    function rememberBounded(cache, key, value, limit) {
+        if (cache instanceof Set) cache.add(key);
+        else cache.set(key, value);
+        while (cache.size > limit) cache.delete(cache.keys().next().value);
+    }
     function hookWorkerFetch() {
         console.log('hookWorkerFetch (strip)');
         const realFetch = fetch;
@@ -251,7 +283,7 @@
                     return new Promise(function(resolve, reject) {
                         const processAfter = async function(response) {
                             if (response.status === 200) {
-                                resolve(new Response(stripAdSegments(resolvePlaylistUrls(await response.text(), response.url || url))));
+                                resolve(rewrittenPlaylistResponse(stripAdSegments(resolvePlaylistUrls(await response.text(), response.url || url)), response));
                             } else {
                                 resolve(response);
                             }
@@ -271,13 +303,25 @@
                                 let encodingsM3u8 = resolvePlaylistUrls(await response.text(), response.url || url);
                                 const cachedM3u8 = M3U8ChannelCache.get(channelName);
                                 const cachedUrl = cachedM3u8 && getVariantUrls(cachedM3u8)[0];
-                                if (cachedUrl && (await realFetch(cachedUrl)).status === 200) {
+                                let cachedAlive = false;
+                                if (cachedUrl) {
+                                    const controller = new AbortController();
+                                    const timeoutId = setTimeout(() => controller.abort(), 4000);
+                                    try {
+                                        cachedAlive = (await realFetch(cachedUrl, { signal: controller.signal })).status === 200;
+                                    } catch {
+                                        cachedAlive = false;
+                                    } finally {
+                                        clearTimeout(timeoutId);
+                                    }
+                                }
+                                if (cachedAlive) {
                                     encodingsM3u8 = replaceServerTimeInM3u8(cachedM3u8, getServerTimeFromM3u8(encodingsM3u8));
                                 } else if (getVariantUrls(encodingsM3u8).length > 0) {
-                                    M3U8ChannelCache.set(channelName, encodingsM3u8);
+                                    rememberBounded(M3U8ChannelCache, channelName, encodingsM3u8, 32);
                                 }
-                                for (const variantUrl of getVariantUrls(encodingsM3u8)) M3U8Whitelist.add(variantUrl);
-                                resolve(new Response(encodingsM3u8));
+                                for (const variantUrl of getVariantUrls(encodingsM3u8)) rememberBounded(M3U8Whitelist, variantUrl, undefined, 64);
+                                resolve(rewrittenPlaylistResponse(encodingsM3u8, response));
                             } else {
                                 resolve(response);
                             }
@@ -394,7 +438,7 @@
         if (hasStrippedAdSegments) {
             // No low latency during ads (otherwise it's possible for the player to prefetch and display ad segments)
             for (let i = 0; i < lines.length; i++) {
-                if (lines[i].startsWith('#EXT-X-TWITCH-PREFETCH:')) {
+                if (lines[i].startsWith('#EXT-X-PART:') || lines[i].startsWith('#EXT-X-TWITCH-PREFETCH:') || lines[i].startsWith('#EXT-X-PRELOAD-HINT:')) {
                     lines[i] = '';
                 }
             }
@@ -438,69 +482,71 @@
     function hookFetch() {
         const realFetch = window.fetch;
         window.realFetch = realFetch;
-        window.fetch = function(url, init, ...args) {
-            if (typeof url === 'string') {
-                if (url.includes('gql')) {
-                    if (ForceAccessTokenPlayerType && typeof init?.body === 'string' && init.body.includes('PlaybackAccessToken') && !init.body.includes('picture-by-picture') && !init.body.includes('frontpage')) {
-                        let replacedPlayerType = '';
-                        let newBody;
-                        try {
-                            newBody = JSON.parse(init.body);
-                        } catch {
-                            // Body mentions PlaybackAccessToken but is not valid JSON; forward it
-                            // untouched instead of throwing out of window.fetch.
-                            return realFetch.apply(this, arguments);
-                        }
-                        if (Array.isArray(newBody)) {
-                            for (let i = 0; i < newBody.length; i++) {
-                                if (newBody[i]?.variables?.playerType && newBody[i]?.variables?.playerType !== ForceAccessTokenPlayerType) {
-                                    replacedPlayerType = newBody[i].variables.playerType;
-                                    newBody[i].variables.playerType = ForceAccessTokenPlayerType;
-                                }
-                            }
-                        } else {
-                            if (newBody?.variables?.playerType && newBody?.variables?.playerType !== ForceAccessTokenPlayerType) {
-                                replacedPlayerType = newBody.variables.playerType;
-                                newBody.variables.playerType = ForceAccessTokenPlayerType;
-                            }
-                        }
-                        if (replacedPlayerType) {
-                            console.log(`Replaced '${replacedPlayerType}' player type with '${ForceAccessTokenPlayerType}' player type`);
-                            init.body = JSON.stringify(newBody);
-                        }
-                    }
-                    if (DisableMatureConentPopup && typeof init?.body === 'string') {
-                        let newBody2;
-                        try {
-                            newBody2 = JSON.parse(init.body);
-                        } catch {
-                            // Not valid JSON; forward the request untouched rather than throwing
-                            // out of window.fetch.
-                            return realFetch.apply(this, arguments);
-                        }
-                        if (Array.isArray(newBody2)) {
-                            let hasRemovedClassification = false;
-                            for (let i = 0; i < newBody2.length; i++) {
-                                if (newBody2[i]?.operationName == 'ContentClassificationContext') {
-                                    hasRemovedClassification = true;
-                                    // Doesn't seem like it if we remove this element from the array so instead we duplicate another entry into this index. TODO: Find out why
-                                    newBody2[i] = newBody2[i == 0 && newBody2.length > 1 ? 1 : 0];
-                                }
-                            }
-                            if (hasRemovedClassification) {
-                                init.body = JSON.stringify(newBody2);
-                            }
-                        }
+        const requestUrlOf = input => typeof input === 'string' ? input : input instanceof URL ? input.href : input instanceof Request ? input.url : '';
+        const rewritePlaybackBody = body => {
+            if (typeof body !== 'string' || !body.includes('PlaybackAccessToken')) return null;
+            let parsed;
+            try { parsed = JSON.parse(body); } catch { return null; }
+            let replacedPlayerType;
+            for (const operation of Array.isArray(parsed) ? parsed : [parsed]) {
+                const playerType = operation?.variables?.playerType;
+                if (typeof operation?.operationName === 'string' && operation.operationName.includes('PlaybackAccessToken')
+                    && playerType && playerType !== ForceAccessTokenPlayerType
+                    && playerType !== 'picture-by-picture' && playerType !== 'frontpage') {
+                    replacedPlayerType = playerType;
+                    operation.variables.playerType = ForceAccessTokenPlayerType;
+                }
+            }
+            if (!replacedPlayerType) return null;
+            console.log(`Replaced '${replacedPlayerType}' player type with '${ForceAccessTokenPlayerType}' player type`);
+            return JSON.stringify(parsed);
+        };
+        const rewriteClassificationBody = body => {
+            if (!DisableMatureConentPopup || typeof body !== 'string') return null;
+            let parsed;
+            try { parsed = JSON.parse(body); } catch { return null; }
+            if (!Array.isArray(parsed)) return null;
+            let hasRemovedClassification = false;
+            for (let i = 0; i < parsed.length; i++) {
+                if (parsed[i]?.operationName == 'ContentClassificationContext') {
+                    hasRemovedClassification = true;
+                    // Doesn't seem like it if we remove this element from the array so instead we duplicate another entry into this index. TODO: Find out why
+                    parsed[i] = parsed[i == 0 && parsed.length > 1 ? 1 : 0];
+                }
+            }
+            return hasRemovedClassification ? JSON.stringify(parsed) : null;
+        };
+        window.fetch = function(url, init) {
+            const requestUrl = requestUrlOf(url);
+            if (requestUrl) {
+                let gqlUrl;
+                try { gqlUrl = new URL(requestUrl); } catch {}
+                const isGql = gqlUrl?.origin === 'https://gql.twitch.tv' && gqlUrl.pathname === '/gql' && !gqlUrl.username && !gqlUrl.password;
+                if (isGql) {
+                    if (typeof init?.body === 'string') {
+                        let body = ForceAccessTokenPlayerType ? rewritePlaybackBody(init.body) : null;
+                        const classified = rewriteClassificationBody(body ?? init.body);
+                        if (classified !== null) body = classified;
+                        if (body !== null) return realFetch.call(this, url, { ...init, body });
+                    } else if (url instanceof Request && init?.body == null && url.method !== 'GET' && url.method !== 'HEAD') {
+                        return (async () => {
+                            let text;
+                            try { text = await url.clone().text(); } catch { return realFetch.call(this, url, init); }
+                            let body = ForceAccessTokenPlayerType ? rewritePlaybackBody(text) : null;
+                            const classified = rewriteClassificationBody(body ?? text);
+                            if (classified !== null) body = classified;
+                            return realFetch.call(this, url, body === null ? init : { ...init, body });
+                        })();
                     }
                 }
-                if (url.includes('edge.ads.twitch.tv')) {
-                    const csaiType = url.includes('bp=midroll') ? 'midroll' : url.includes('bp=preroll') ? 'preroll' : 'unknown';
+                if (requestUrl.includes('edge.ads.twitch.tv')) {
+                    const csaiType = requestUrl.includes('bp=midroll') ? 'midroll' : requestUrl.includes('bp=preroll') ? 'preroll' : 'unknown';
                     if (!loggedCsaiTypes.has(csaiType)) {
                         loggedCsaiTypes.add(csaiType);
                         console.log('[AD DEBUG] CSAI ad request detected — type: ' + csaiType + ' (client-side ad insertion, not blockable via m3u8)');
                     }
                 }
-                if (shouldBlockVodAdRequest(url, 'fetch')) return Promise.reject(new TypeError('Failed to fetch'));
+                if (shouldBlockVodAdRequest(requestUrl, 'fetch')) return Promise.reject(new TypeError('Failed to fetch'));
             }
             return realFetch.apply(this, arguments);
         };

@@ -123,12 +123,12 @@ for (const first of blockers) {
 test('synthetic resilience: Brave userscript installs GM retry after the uBlock diagnostic helper', () => {
     const fixture = braveHarness();
     fixture.load('vaft/twitch-brave-fix-ublock-origin.js');
-    assert.equal(fixture.window.twitchBraveFixVersion, 14);
+    assert.equal(fixture.window.twitchBraveFixVersion, 15);
     assert.equal(fixture.window.twitchBraveFixRetryVersion, undefined);
     const diagnosticFetch = fixture.window.fetch;
     fixture.load('vaft/twitch-brave-fix.user.js');
     assert.notEqual(fixture.window.fetch, diagnosticFetch, 'the userscript must add GM retry on top of the uBlock hook');
-    assert.equal(fixture.window.twitchBraveFixRetryVersion, 14);
+    assert.equal(fixture.window.twitchBraveFixRetryVersion, 15);
     const hookedFetch = fixture.window.fetch;
     fixture.load('vaft/twitch-brave-fix.user.js');
     fixture.load('vaft/twitch-brave-fix-ublock-origin.js');
@@ -139,7 +139,7 @@ test('synthetic resilience: Brave uBlock helper skips after the userscript retry
     const fixture = braveHarness();
     fixture.load('vaft/twitch-brave-fix.user.js');
     const hookedFetch = fixture.window.fetch;
-    assert.equal(fixture.window.twitchBraveFixRetryVersion, 14);
+    assert.equal(fixture.window.twitchBraveFixRetryVersion, 15);
     fixture.load('vaft/twitch-brave-fix-ublock-origin.js');
     fixture.load('vaft/twitch-brave-fix.user.js');
     assert.equal(fixture.window.fetch, hookedFetch, 'the uBlock helper must not wrap fetch after the userscript');

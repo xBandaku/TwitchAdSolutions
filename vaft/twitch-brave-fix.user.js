@@ -1,13 +1,14 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (twitch-brave-fix)
 // @namespace    https://github.com/xBandaku/TwitchAdSolutions
-// @version      1.3.10
+// @version      1.3.11
 // @description  Bypass Brave fingerprint detection on Twitch GQL/integrity requests by retrying via GM_xmlHttpRequest with header spoofs (Sec-Ch-Ua brand rewrite from Brave to Google Chrome with synthetic fallback when userAgentData hidden, Sec-Ch-Ua-Platform, Sec-Ch-Ua-Mobile, Firefox User-Agent, explicit Origin/Referer, Accept-Language). Also hides navigator.brave and rebrands navigator.userAgentData.brands / getHighEntropyValues from "Brave" to "Google Chrome" so Twitch JS can't preemptively flag the session. Per-request retry: each interceptable request goes native first, retries explicit integrity rejections via GM xhr only when the entire response has no data or ordinary GraphQL errors — fixes occasional fingerprint-driven failures (e.g. Brave login on www.twitch.tv) without paying the GM xhr tax on every successful request. Companion to vaft / video-swap-new. A uBlock Origin scriptlet variant (twitch-brave-fix-ublock-origin.js) is also available but covers JS-surface spoofs only — the GM xhr header-retry path is userscript-exclusive (Tampermonkey / Violentmonkey / Greasemonkey 4+).
 // @updateURL    https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/twitch-brave-fix.user.js
 // @downloadURL  https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/twitch-brave-fix.user.js
 // @author       https://github.com/ryanbr/TwitchAdSolutions
-// @match        *://*.twitch.tv/*
+// @match        https://*.twitch.tv/*
 // @run-at       document-start
+// @inject-into  page
 // @grant        GM_xmlHttpRequest
 // @grant        GM.xmlHttpRequest
 // @connect      gql.twitch.tv
@@ -27,8 +28,8 @@
         if (_clipHost === 'clips.twitch.tv' || /^\/[^/]+\/clip\/[^/]+/.test(_clipPath)) return;
     }
     'use strict';
-    const ourVersion = 14;
-    console.log('[TwitchBraveFix] v1.3.10 loading');
+    const ourVersion = 15;
+    console.log('[TwitchBraveFix] v1.3.11 loading');
     if (typeof window.twitchBraveFixRetryVersion !== 'undefined') {
         console.log('[TwitchBraveFix] CONFLICT: skipped — another instance already active (v' + window.twitchBraveFixRetryVersion + ')');
         return;
@@ -318,7 +319,11 @@
             () => readRetryBody(bodyClone), request.signal);
     }
 
-    window.fetch = function _braveFixFetch(input, init) {
+    function maskAsNative(fn, name) {
+        fn.toString = () => 'function ' + name + '() { [native code] }';
+        return fn;
+    }
+    window.fetch = maskAsNative(function _braveFixFetch(input, init) {
         try {
             const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input && input.url) || '';
             if (!isInterceptable(url)) {
@@ -328,7 +333,7 @@
         } catch (e) {
             return Promise.reject(e);
         }
-    };
+    }, 'fetch');
 
     console.log('[TwitchBraveFix] window.fetch hook installed + navigator.brave hidden + userAgentData rebranded — per-request retry: native fetch first, retry via GM_xmlHttpRequest only for wholly rejected integrity responses');
 })();
