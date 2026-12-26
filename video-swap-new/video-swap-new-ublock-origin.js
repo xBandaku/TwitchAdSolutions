@@ -36,10 +36,10 @@ twitch-videoad.js text/javascript
             return;
         }
     }
-    const ourTwitchAdSolutionsVersion = 74;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 75;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'uBlock Origin';
     console.log('[AD DEBUG] TwitchAdSolutions video-swap-new v' + ourTwitchAdSolutionsVersion + ' loading');
-    if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
+    if (typeof window.twitchAdSolutionsVersion !== 'undefined') {
         console.log('[AD DEBUG] CONFLICT: video-swap-new v' + ourTwitchAdSolutionsVersion + ' skipped — another script already active (v' + window.twitchAdSolutionsVersion + '). Remove duplicate scripts.');
         return;
     }
@@ -1172,8 +1172,10 @@ twitch-videoad.js text/javascript
                     let streamInfo = StreamInfos[channelName];
                     const cachedUrl = streamInfo?.Urls.keys().next().value;
                     const signal = options?.signal;
-                    const cachedProbe = await fetchOptionalPlaylist('media', realFetch, cachedUrl, signal, true);
-                    if (cachedProbe?.status !== 200) {
+                    const cachedProbe = cachedUrl ? await fetchOptionalPlaylist('media', realFetch, cachedUrl, signal, true) : null;
+                    // Timeouts, network errors, 5xx and 429 keep the active break. Recreate only when
+                    // there is no cached session or the probe returns a definitive 404/410.
+                    if (streamInfo == null || !cachedUrl || cachedProbe?.status === 404 || cachedProbe?.status === 410) {
                         StreamInfos[channelName] = streamInfo = createStreamInfo(channelName, parsedRequestUrl.search);
                         streamInfo.Encodings = encodingsM3u8;
                         setStreamInfoUrls(streamInfo, encodingsM3u8);
@@ -1821,7 +1823,7 @@ twitch-videoad.js text/javascript
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'video-swap-new', version: '1.106',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'video-swap-new', version: '1.107',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -2319,7 +2321,7 @@ twitch-videoad.js text/javascript
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('video-swap-new', '1.106');
+        initializeTASControls('video-swap-new', '1.107');
         if (document.getElementById('seventv-extension')) {
             console.log('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }

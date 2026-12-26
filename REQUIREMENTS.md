@@ -19,7 +19,7 @@
 |---|---|---|
 | Git | any recent | Clone the repo |
 | Node.js + npm | **24** (or 22) | Tests, lint, packaging |
-| Python 3 | any 3.x | Discord notify script and the release-archive test in `npm test` (standard library only) |
+| Python 3 | any 3.x | The release-archive test in `npm test` (standard library only) |
 | Playwright browsers | installed by npm | Offline browser fixtures (Chromium, Firefox, WebKit) |
 
 ---
@@ -161,7 +161,6 @@ npm.cmd test
 npm.cmd run test:package
 npm.cmd run test:browser
 python -m compileall -q .github
-python -m unittest discover -s .github/scripts -p "test_*.py" -v
 ```
 
 **🍎 macOS / 🐧 Linux**
@@ -172,7 +171,6 @@ npm test
 npm run test:package
 npm run test:browser
 python3 -m compileall -q .github
-python3 -m unittest discover -s .github/scripts -p "test_*.py" -v
 ```
 
 ✅ **A complete setup passes every applicable command.**

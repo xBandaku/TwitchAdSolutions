@@ -42,11 +42,10 @@ jobs:
     - name: Install test dependencies
       run: npm ci --ignore-scripts
 
-    - name: Lint source and compile notification script
+    - name: Lint source and compile workflow scripts
       run: |
         npm run lint
         python -m compileall -q .github
-        python -m unittest discover -s .github/scripts -p "test_*.py" -v
 
     - name: Validate workflows
       env:
@@ -233,31 +232,3 @@ jobs:
         make_latest: true
         draft: false
         prerelease: false
-
-  announce:
-    name: Announce release
-    needs: [build, publish]
-    if: ${{ !cancelled() && needs.publish.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        persist-credentials: false
-
-    # GITHUB_TOKEN releases do not trigger the separate release event workflow.
-    - name: Announce published release
-      continue-on-error: true
-      env:
-        GH_TOKEN: ${{ github.token }}
-        DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        TAG: v${{ needs.build.outputs.version }}
-        NOTIFICATION_EVENT_NAME: release
-        NOTIFICATION_EVENT_ACTION: published
-      run: |
-        gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '{action: "published", release: ., sender: .author}' > "$RUNNER_TEMP/release-event.json"
-        NOTIFICATION_EVENT_PATH="$RUNNER_TEMP/release-event.json" python3 .github/scripts/discord_notify.py

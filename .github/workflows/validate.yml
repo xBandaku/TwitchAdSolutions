@@ -31,6 +31,7 @@ jobs:
       if: github.event_name == 'pull_request'
       with:
         fetch-depth: 0
+        persist-credentials: false
     # Markdown-only PRs cannot change script behaviour, so they skip the test and browser jobs.
     - id: diff
       env:
@@ -66,6 +67,8 @@ jobs:
           node: '22'
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
@@ -99,6 +102,8 @@ jobs:
     timeout-minutes: 5
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
     - name: Validate every workflow with actionlint
       env:
         GH_TOKEN: ${{ github.token }}
@@ -110,6 +115,8 @@ jobs:
     timeout-minutes: 5
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: '24'
@@ -117,7 +124,6 @@ jobs:
     - run: npm ci --ignore-scripts
     - run: npm run lint
     - run: python -m compileall -q .github
-    - run: python -m unittest discover -s .github/scripts -p "test_*.py" -v
 
   browser:
     name: ${{ matrix.browser }} fixtures
@@ -127,11 +133,12 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      # Firefox and WebKit run after merge to master and in release.yml, which tests all three before publishing.
       matrix:
-        browser: ${{ fromJSON(github.event_name == 'pull_request' && '["chromium"]' || '["chromium", "firefox", "webkit"]') }}
+        browser: [chromium, firefox, webkit]
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: '24'

@@ -93,16 +93,16 @@ for (const file of mainFiles.filter(file => file.startsWith('video-swap-new'))) 
         context.StreamInfos.fixture = stream;
         context.hookWorkerFetch();
         const result = context.fetch(masterUrl);
-        for (const expected of [cachedUrl, variantUrl]) {
-            await new Promise(resolve => setImmediate(resolve));
-            assert.equal(requests.at(-1), expected);
-            assert.equal(timers.size, 1);
-            const [timer] = timers;
-            assert.equal(timer.delay, 8000);
-            timer.callback();
-        }
-        assert.equal(await (await result).text(), master(variantUrl));
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(requests.at(-1), cachedUrl);
+        assert.equal(timers.size, 1);
+        const [timer] = timers;
+        assert.equal(timer.delay, 8000);
+        timer.callback();
+        assert.equal(await (await result).text(), master(cachedUrl));
+        assert.equal(context.StreamInfos.fixture, stream, 'a timed-out cached probe must keep the active stream');
         assert.equal(timers.size, 0);
+        assert.deepEqual(requests, [masterUrl, cachedUrl]);
     });
 
     for (const requestInput of [false, true]) {
@@ -269,6 +269,110 @@ for (const file of [...mainFiles.filter(file => file.startsWith('video-swap-new'
             `;
             const result = execFileSync(process.execPath, ['-e', program], { encoding: 'utf8', timeout: 5000 });
             assert.equal(result, 'rejected:interrupted', 'interrupted body left caller pending');
+        });
+    }
+}
+
+const probeMasterUrl = 'https://usher.ttvnw.net/api/channel/hls/fixture.m3u8';
+const probeCachedUrl = 'https://cdn.invalid/cached.m3u8';
+const probeMaster = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720,CODECS="avc1.4d4028"\n'
+    + probeCachedUrl + '\n';
+const probeMedia = '#EXTM3U\n#EXTINF:2,live\nhttps://cdn.invalid/live.ts\n';
+
+function seedBreakState(file, context) {
+    const vaft = file.startsWith('vaft');
+    const stream = vaft
+        ? context.createStreamInfo('fixture', probeMaster, '')
+        : context.createStreamInfo('fixture', '');
+    const resolution = { Resolution: '1280x720', FrameRate: 30, Codecs: 'avc1.4d4028', Url: probeCachedUrl };
+    if (vaft) {
+        stream.Urls[probeCachedUrl] = resolution;
+        stream.ResolutionList.push(resolution);
+        stream.BackupEncodingsM3U8Cache.site = 'backup-master';
+        stream.ActiveBackupPlayerType = 'site';
+    } else {
+        stream.Encodings = probeMaster;
+        context.setStreamInfoUrls(stream, probeMaster);
+        stream.BackupEncodings = probeMaster;
+        stream.BackupQuality = '1280x720';
+    }
+    stream.PinnedBackupPlayerType = 'site';
+    stream.IsShowingAd = true;
+    stream.RecoverySegments = [{ url: 'https://cdn.invalid/live.ts' }];
+    context.StreamInfos.fixture = stream;
+    context.StreamInfosByUrl[probeCachedUrl] = stream;
+    context.ActiveStreamInfo = stream;
+    return stream;
+}
+
+function assertBreakPreserved(stream, context) {
+    assert.equal(context.StreamInfos.fixture, stream);
+    assert.equal(stream.PinnedBackupPlayerType, 'site');
+    assert.equal(stream.IsShowingAd, true);
+    assert.equal(stream.RecoverySegments.length, 1);
+}
+
+for (const file of mainFiles) {
+    for (const failure of [
+        { name: 'timeout', respond: (_url, { signal } = {}) => new Promise((_, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        }) },
+        { name: 'network error', respond: async () => { throw new TypeError('fixture network'); } },
+        { name: 'HTTP 500', respond: async () => new Response('', { status: 500 }) },
+        { name: 'HTTP 429', respond: async () => new Response('', { status: 429 }) },
+        { name: 'HTTP 403', respond: async () => new Response('', { status: 403 }) },
+        { name: 'invalid 200 body', respond: async () => new Response('not a playlist', { status: 200 }) }
+    ]) {
+        test('synthetic resilience: ' + file + ' keeps break state after a cached-playlist ' + failure.name, { timeout: 6000 }, async () => {
+            const timers = [];
+            const context = harness(file, {
+                setTimeout(callback, delay) {
+                    const timer = { callback, delay };
+                    timers.push(timer);
+                    if (failure.name === 'timeout') queueMicrotask(() => callback());
+                    return timer;
+                },
+                clearTimeout() {},
+                fetch: async (url, options) => {
+                    if (String(url) === probeMasterUrl) return new Response(probeMaster);
+                    if (String(url) === probeCachedUrl) return failure.respond(url, options);
+                    return new Response(probeMedia);
+                }
+            });
+            const stream = seedBreakState(file, context);
+            context.hookWorkerFetch();
+            await context.fetch(probeMasterUrl);
+            assertBreakPreserved(stream, context);
+            if (file.startsWith('vaft')) {
+                assert.equal(stream.ActiveBackupPlayerType, 'site');
+                assert.equal(stream.BackupEncodingsM3U8Cache.site, 'backup-master');
+            } else {
+                assert.equal(stream.BackupEncodings, probeMaster);
+            }
+        });
+    }
+
+    for (const status of [404, 410]) {
+        test('synthetic resilience: ' + file + ' resets break state after a cached-playlist HTTP ' + status, async () => {
+            const context = harness(file, {
+                fetch: async url => {
+                    if (String(url) === probeMasterUrl) return new Response(probeMaster);
+                    if (String(url) === probeCachedUrl) return new Response('', { status });
+                    return new Response(probeMedia);
+                }
+            });
+            const stream = seedBreakState(file, context);
+            context.hookWorkerFetch();
+            await context.fetch(probeMasterUrl);
+            assert.notEqual(context.StreamInfos.fixture, stream, 'HTTP ' + status + ' must start a new stream session');
+            assert.equal(context.StreamInfos.fixture.PinnedBackupPlayerType, null);
+            assert.equal((context.StreamInfos.fixture.RecoverySegments || []).length, 0);
+            if (file.startsWith('vaft')) {
+                assert.equal(context.StreamInfos.fixture.IsShowingAd, false);
+                assert.equal(context.StreamInfos.fixture.ActiveBackupPlayerType, null);
+            } else {
+                assert.equal(context.StreamInfos.fixture.BackupEncodings, null);
+            }
         });
     }
 }

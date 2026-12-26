@@ -25,7 +25,7 @@ changing playback logic. This file covers the operational rules agents trip over
 - `npm test` runs `test:captured`, then `test:resilience` (`tests/test.js` plus the `synthetic resilience:` tests), then the remaining `tests/*.test.js` (project/sync/metadata/release tests). Run `test:captured` first when touching playlist parsing.
 - Windows PowerShell: use `npm.cmd` / `npx.cmd`; the shims are blocked by execution policy.
 - `npm test` needs Python 3 on PATH because `tests/release-workflow.test.js` shells out to `python`. `test:package` itself is Node-only.
-- Run `npx playwright install` once for `test:browser`. PRs run Chromium only; master and releases run Firefox and WebKit too.
+- Run `npx playwright install` once for `test:browser`. Pull requests, master and releases run Chromium, Firefox and WebKit.
 - `TWITCH_TEST_SCRIPT_REF=<ref>` reads the shipped scripts from a git ref. `npm run test:regression -- <before-ref> <test-title-pattern> <expected-error>` asserts the selected tests fail before and pass after.
 - `npm run capture:playlist -- <channel> <out.json> [playerType] [v1|v2]` records a sanitized fixture. Playwright cannot emulate `document.hidden`; hidden-tab checks use `npm run live:background -- <channel>` (streamerhouse runs regular ads).
 - CI is `.github/workflows/validate.yml`; the only required check is **`Checks passed`**. Markdown-only PRs run source lint only.
@@ -38,7 +38,7 @@ changing playback logic. This file covers the operational rules agents trip over
 - **Bump versions with any functional change.** Change `@version` and the internal version constant together; vaft and video-swap-new must report one version across `@version` (where present), diagnostics and the settings panel.
 - **Never edit captured fixtures to force a trigger.** `tests/fixtures/captured/` and `tests/fixtures/midroll/` are sanitized real responses with provenance checks; add mutations as synthetic tests.
 - **Declare test evidence in the title.** Every `node:test` title in `tests/*.test.js` must start with `captured response: ` or `synthetic resilience: ` (except `tests/project.test.js` and `tests/release-workflow.test.js`).
-- **Keep install metadata valid.** Userscripts need `@run-at document-start`, `@match *://*.twitch.tv/*`, and `@updateURL`/`@downloadURL` on `xBandaku/TwitchAdSolutions/raw/master/<same path>`.
+- **Keep install metadata valid.** Userscripts need `@run-at document-start`, `@match *://*.twitch.tv/*`, and `@updateURL`/`@downloadURL` on `https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/<same path>`.
 
 ## Evidence, release and docs
 
