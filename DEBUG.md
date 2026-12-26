@@ -99,6 +99,11 @@ Best case: no backup stream switch and no rebuffer gap. The main stream plays un
 | Console message | Meaning |
 |---|---|
 | `No ad-free backup stream found` | All backup player types also have ads. Ads may show briefly |
+| `Live recording found in Xms` | `liveRecordingBackup` is on and the channel's recording is ready in case no backup is ad-free |
+| `Playing the live recording` | No backup is ad-free, so the recording plays. The line says how far its end is behind live |
+| `Live recording not available — ...` / `not used — ...` | The channel has no usable recording, with the reason. The break goes on as without the setting |
+| `Live recording stopped — ...` | The recording ended or stopped growing during the break. vaft goes back to searching for a backup |
+| `Leaving the live recording after Xs` | The ad is over, or the recording stopped. After an ad the player reloads and is live again |
 | `Replay has ad-stitched playlists and no plain files were found` | Twitch put the ads into this replay's video and vaft found no clean copy, so they play |
 | `Ads will leak due to missing resolution info` | Stream resolution not found. Rare edge case |
 | `signifiers:` (empty after `signifiers:`) | Ad detection mismatch. Update to the latest version |
