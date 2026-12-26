@@ -38,7 +38,7 @@ changing playback logic. This file covers the operational rules agents trip over
 - **Bump versions with any functional change.** Change `@version` and the internal version constant together; vaft and video-swap-new must report one version across `@version` (where present), diagnostics and the settings panel.
 - **Never edit captured fixtures to force a trigger.** `tests/fixtures/captured/` and `tests/fixtures/midroll/` are sanitized real responses with provenance checks; add mutations as synthetic tests.
 - **Declare test evidence in the title.** Every `node:test` title in `tests/*.test.js` must start with `captured response: ` or `synthetic resilience: ` (except `tests/project.test.js` and `tests/release-workflow.test.js`).
-- **Keep install metadata valid.** Userscripts need `@run-at document-start`, `@match *://*.twitch.tv/*`, and `@updateURL`/`@downloadURL` on `https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/<same path>`.
+- **Keep install metadata valid.** Userscripts need `@run-at document-start`, `@match` (`https://*.twitch.tv/*` for vaft, strip and the Brave helper; `*://*.twitch.tv/*` for video-swap-new), `@namespace https://github.com/xBandaku/TwitchAdSolutions`, and `@updateURL`/`@downloadURL` on `https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/<same path>`.
 
 ## Evidence, release and docs
 

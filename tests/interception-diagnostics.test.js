@@ -82,14 +82,14 @@ for (const { file } of files) {
         }
         assert.equal(calls, cases.length, 'diagnostics sent extra requests');
         window.realFetch = async () => { throw new TypeError('private network details'); };
-        const failure = await context.handleWorkerFetchRequest({ id: 'fixture', diagnosticStage: 'token', options: {} });
+        const failure = await context.handleWorkerFetchRequest({ id: 'fixture', diagnosticStage: 'token', url: 'https://gql.twitch.tv/gql', options: {} });
         assert.equal(failure.error, 'private network details', 'diagnostics changed caller error');
         assert.equal(window.__tasDiagnostics.events.at(-1).outcome, 'network-error');
         const count = window.__tasDiagnostics.events.length;
-        await context.handleWorkerFetchRequest({ id: 'beacon', options: {} });
+        await context.handleWorkerFetchRequest({ id: 'beacon', url: 'https://gql.twitch.tv/gql', options: {} });
         assert.equal(window.__tasDiagnostics.events.length, count, 'non-token request reported as token failure');
         window.realFetch = async () => ({ status: 200, text: async () => { throw new Error('private body interrupted'); } });
-        const interrupted = await context.handleWorkerFetchRequest({ id: 'fixture', diagnosticStage: 'token', options: {} });
+        const interrupted = await context.handleWorkerFetchRequest({ id: 'fixture', diagnosticStage: 'token', url: 'https://gql.twitch.tv/gql', options: {} });
         assert.equal(interrupted.error, 'private body interrupted');
         assert.equal(window.__tasDiagnostics.events.at(-1).outcome, 'body-error');
         assert.equal(window.__tasDiagnostics.events.at(-1).status, 200);
@@ -134,7 +134,7 @@ for (const { file } of files) {
         window.realFetch = async (url, { signal }) => new Promise((resolve, reject) => {
             signal.addEventListener('abort', () => reject(signal.reason), { once: true });
         });
-        const request = { id: 'fixture', diagnosticStage: 'token', options: {} };
+        const request = { id: 'fixture', diagnosticStage: 'token', url: 'https://gql.twitch.tv/gql', options: {} };
         const result = await context.handleWorkerFetchRequest(request);
         assert.match(result.error, /timeout/);
         assert.equal(window.__tasDiagnostics.events.at(-1).outcome, 'timeout');

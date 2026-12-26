@@ -632,7 +632,7 @@ async function testPlaybackRegressions() {
         const workerSource = vm.runInContext(workerTemplate, context);
         assert(new vm.Script(workerSource) instanceof vm.Script, label + 'serialized worker parses after interpolation');
         const relayStart = source.indexOf('                            const responseData = e.data.value;');
-        const relayEnd = source.indexOf("\n                        } else if (e.data.key == 'TriggeredPlayerReload')", relayStart);
+        const relayEnd = source.indexOf("\n                        } else if (e.data?.key == 'TriggeredPlayerReload')", relayStart);
         context.relay = vm.runInContext('(function(e) {' + source.slice(relayStart, relayEnd) + '\n})', context);
         for (const status of [200, 204, 205, 304, 0, 101, 600]) {
             let settled;
@@ -665,7 +665,7 @@ async function testPlaybackRegressions() {
             }
         })) };
         context.timers.clear();
-        const pendingBody = context.handleWorkerFetchRequest({ id: 2, url: 'https://example.com/token' });
+        const pendingBody = context.handleWorkerFetchRequest({ id: 2, url: 'https://gql.twitch.tv/gql' });
         await Promise.resolve();
         await Promise.resolve();
         assertEq(context.timers.size, 1, label + 'abort timeout remains active while reading the body');

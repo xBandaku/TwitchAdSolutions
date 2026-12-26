@@ -6,8 +6,9 @@
 // @updateURL    https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/twitch-brave-fix.user.js
 // @downloadURL  https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/twitch-brave-fix.user.js
 // @author       https://github.com/ryanbr/TwitchAdSolutions
-// @match        *://*.twitch.tv/*
+// @match        https://*.twitch.tv/*
 // @run-at       document-start
+// @inject-into  page
 // @grant        GM_xmlHttpRequest
 // @grant        GM.xmlHttpRequest
 // @connect      gql.twitch.tv
@@ -318,7 +319,11 @@
             () => readRetryBody(bodyClone), request.signal);
     }
 
-    window.fetch = function _braveFixFetch(input, init) {
+    function maskAsNative(fn, name) {
+        fn.toString = () => 'function ' + name + '() { [native code] }';
+        return fn;
+    }
+    window.fetch = maskAsNative(function _braveFixFetch(input, init) {
         try {
             const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input && input.url) || '';
             if (!isInterceptable(url)) {
@@ -328,7 +333,7 @@
         } catch (e) {
             return Promise.reject(e);
         }
-    };
+    }, 'fetch');
 
     console.log('[TwitchBraveFix] window.fetch hook installed + navigator.brave hidden + userAgentData rebranded — per-request retry: native fetch first, retry via GM_xmlHttpRequest only for wholly rejected integrity responses');
 })();
