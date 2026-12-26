@@ -32,7 +32,7 @@ function harness(file, { enabled = true, backup, record, answers = {}, bindings 
     const clock = { now: startOfRun };
     const logs = [], messages = [], requests = [], fetched = [];
     const context = createScriptContext(readScript(file), {
-        console: { log: line => logs.push(String(line)), error() {} }, URL, Request, Response, Headers, AbortController, DOMException,
+        console: { log: line => logs.push(String(line)), error() {} }, URL, Request, Response, Headers, AbortController, DOMException, crypto,
         setTimeout, clearTimeout, postMessage: message => messages.push(message),
         Date: class extends Date { static now() { return clock.now; } }, ...bindings
     });
@@ -76,7 +76,8 @@ function harness(file, { enabled = true, backup, record, answers = {}, bindings 
     return { context, clock, logs, messages, requests, fetched, stream, state, native, poll, realFetch, kinds };
 }
 
-const isRecording = text => text.includes('https://fixture.invalid/recording/');
+const lists = (text, prefix) => text.split('\n').some(line => line.startsWith(prefix));
+const isRecording = text => lists(text, 'https://fixture.invalid/recording/');
 const first = text => Number(text.match(/#EXT-X-MEDIA-SEQUENCE:(\d+)/)[1]);
 const segments = text => text.split('\n').filter(line => line && !line.startsWith('#')).map((uri, i) => ({ number: first(text) + i, uri }));
 const last = text => segments(text).at(-1).number;
@@ -141,7 +142,7 @@ for (const file of files) {
         await h.poll();
         assert.ok(isRecording(await h.poll()));
         const adOver = '#EXT-X-DATERANGE:ID="live",CLASS="twitch-stream-source",START-DATE="' + new Date(h.clock.now - 10000).toISOString() + '",STREAM-SOURCE="live"\n';
-        const result = await h.poll({ live: 5, marker: ad.replace('\n', ',START-DATE="' + new Date(h.clock.now - 40000).toISOString() + '",DURATION=30.000\n') + adOver });
+        const result = await h.poll({ live: 5, marker: ad.trimEnd() + ',START-DATE="' + new Date(h.clock.now - 40000).toISOString() + '",DURATION=30.000\n' + adOver });
         assert.equal(h.stream.IsShowingAd, isRecording(result), 'the recording plays exactly as long as the break lasts');
         assert.equal(isRecording(result), false, 'one poll marked live is enough');
     });
@@ -151,7 +152,7 @@ for (const file of files) {
             master: variant => new Response('#EXTM3U\n' + variant('avc1.4d4028', 'https://fixture.invalid/v1/vod/ads.m3u8').replace('BANDWIDTH', 'STABLE-VARIANT-ID="chunked",BANDWIDTH'))
         } });
         h.stream.SignedInBackupFallback = true;
-        assert.ok((await h.poll()).includes('https://fixture.invalid/plain/chunked/'), 'the plain files replace the ones with ads');
+        assert.ok(lists(await h.poll(), 'https://fixture.invalid/plain/chunked/'), 'the plain files replace the ones with ads');
         assert.equal(h.requests.length, 3);
         assert.ok(h.requests.every(request => request.signedOut === true));
         assert.deepEqual({ ...h.requests[1].body.variables }, { isLive: false, login: '', isVod: true, vodID: '123', playerType: 'site', platform: 'web' });

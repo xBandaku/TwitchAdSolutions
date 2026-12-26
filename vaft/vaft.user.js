@@ -1830,7 +1830,7 @@
                 const usherUrl = new URL('https://usher.ttvnw.net/vod/' + video.id + '.m3u8');
                 const params = {
                     allow_source: 'true', platform: 'web', player_backend: 'mediaplayer', playlist_include_framerate: 'true', supported_codecs: 'avc1',
-                    play_session_id: Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join(''),
+                    play_session_id: Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join(''),
                     sig: token.signature, token: token.value
                 };
                 for (const name of Object.keys(params)) usherUrl.searchParams.set(name, params[name]);
