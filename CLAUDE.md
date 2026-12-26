@@ -293,7 +293,11 @@ Older versions are in `CHANGELOG.md`.
 
 **Open**
 - Issue #90: screen blackout during ads, failing to find a clean stream. Partly addressed in v68.5.53, v68.5.56 and v68.5.58 (extra backup types) (asked the reporter on 2026-12-10 to test `backupTokensSignedOut=false` to confirm whether signed-out tokens cause empty backup media playlists); a break joined at page load stays black while every backup type carries ads.
-- video-swap-new freezes in streamerhouse midrolls where every stream it opens turns to ads. Why vaft's `site` backup stayed clean in the same breaks is not known.
+- Both scripts freeze in midrolls where Twitch gives the ad to every stream that the browser opens. Live on 2026-12-25/26 (signed out, `playerType=embed`): video-swap-new 1.106 froze 10 s or more in 13 of 66 midrolls, vaft 68.5.62 in 1 of 15, no freeze in 33 prerolls. What decides which browser gets it is not known.
+  - Two browsers in the same break often differ: in one, 24 of 24 new streams had the ad, in the other about half were clean. Player type (`site` 89 and `popout` 78 of 172 with the ad), device ID and the page's usher parameters made no difference.
+  - Tried in video-swap-new without a lasting gain: signed-out tokens, no reload at the start of the ad, no CSAI fast path, `player_type` on the usher request, and `site` or `site-IOS` before `popout`. `site` first froze in 4 of 38 midrolls, twice in one browser while two browsers with the old order played next to it.
+  - Such a stream has the ad in every quality, and one opened mid-break lists only ad segments. Streams opened before the break had the ad as often as new ones (41 and 37 of 80, in the 10 breaks where any had it).
+  - Compare a change in several browsers per version before believing it. Results repeat within one browser, so its breaks are not independent.
 - Known issues (`issues.md`): streams sometimes appear offline during ads (cause unknown); long black screen on reload; vaft freezing/desync during ads; no m.twitch.tv support.
 
 ---

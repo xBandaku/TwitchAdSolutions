@@ -103,3 +103,5 @@ The buffer monitor's own timing is set by the `PlayerBuffering...` constants nea
 
 > [!WARNING]
 > There currently isn't a fix for freezing / buffering issues in `video-swap-new`. Try a different script / solution.
+
+In some mid-stream breaks Twitch puts the ad into every stream your browser opens, whichever backup type the script asks for. The script then has no ad-free video to show and stops on the last frame until one of the streams is through its ads. In live tests on 25 and 26 December 2026 this froze `video-swap-new` for 10 seconds or more in 13 of 66 mid-stream breaks, usually for 1 to 2 minutes. It played the other 53. `vaft` can hit the same limit: it froze in 1 of 15, for about 96 seconds. Those tests were logged out, with `playerType` set to `embed`.
