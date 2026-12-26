@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (vaft)
 // @namespace    https://github.com/ryanbr/TwitchAdSolutions
-// @version      68.5.62
+// @version      68.5.63
 // @description  Multiple solutions for blocking Twitch ads (vaft)
 // @updateURL    https://github.com/xBandaku/TwitchAdSolutions/raw/master/vaft/vaft.user.js
 // @downloadURL  https://github.com/xBandaku/TwitchAdSolutions/raw/master/vaft/vaft.user.js
@@ -48,7 +48,7 @@
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 147;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 148;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'userscript';
     tasLog('[AD DEBUG] TwitchAdSolutions vaft v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
@@ -113,6 +113,15 @@
         scope.OpenBackupEarly = false;// Keep one backup session open between ad breaks (readEarlyBackup). Off until it is proven with a real player; it adds requests while watching. Opt-in: twitchAdSolutions_openBackupEarly=true
         scope.EarlyBackupReadIntervalMs = 6000;
         scope.EarlyBackupRetryMs = 60000;
+        scope.LiveRecordingBackup = false;// Play the recording that Twitch writes of the running stream when no backup is ad-free (playLiveRecording). Off: no request, no change. Opt-in: twitchAdSolutions_liveRecordingBackup=true
+        scope.LiveRecordingKeepMs = 600000;// a recording found is looked up again after this
+        scope.LiveRecordingRetryMs = 60000;// the same after a failed lookup
+        scope.LiveRecordingMaxWaitMs = 2500;// how long a poll waits for the lookup that started with the break
+        scope.LiveRecordingReadMs = 4000;
+        scope.LiveRecordingStaleMs = 30000;// how long the last read serves when reading fails, and how long the recording may go without a new segment
+        scope.LiveRecordingMaxBehindSec = 60;
+        scope.LiveRecordingStartSegments = 2;// 10 seconds each
+        scope.LiveRecordingWindowSegments = 3;
         scope.BackupTokensSignedOut = true;// Request backup tokens as a signed-out viewer (no Authorization, Client-Integrity or Client-Session-Id, separate device ID). From ryanbr 68.5.126 (ryanbr#370): signed in, every backup carried the account's ad break. The page's own stream stays signed in. Opt-out: twitchAdSolutions_backupTokensSignedOut=false
         scope.SignedOutDeviceID = null;// random device ID for signed-out backup tokens, made on first use
         scope.LiveMarkerBreakEnd = true;// A poll counts as clean once Twitch's live marker follows the last ad and 4 live segments follow the held ad block, so a break ends ~20-30s sooner. From ryanbr 68.5.76 / Helli24 68.19.0. Opt-out: twitchAdSolutions_liveMarkerBreakEnd=false
@@ -274,6 +283,12 @@
             ActiveBackupWasClean: false,// the active backup's last committed playlist was clean, so it is probed first on the next poll
             LiveMarkerCleanPolls: 0,// consecutive ad-marked polls counted as clean by LiveMarkerBreakEnd
             AllBackupsAdLaden: false,// every backup type was ad-laden this break and an ad-laden one is committed; no poll-based early reload while true
+            NoCleanBackupThisBreak: false,// a full search of this break ended without a clean backup and none was found since; the live recording may start
+            LiveRecording: null,// LiveRecordingBackup: the last lookup ({ startedAt, done, master, promise })
+            LiveRecordingRead: null,// the recording's playlist as last read ({ url, text, at })
+            LiveRecordingFailedBreak: 0,// AdBreakStartedAt of the break in which the recording could not be used
+            ActiveLiveRecording: null,// set while the player gets the recording
+            ReturnSequenceOffset: 0,// added to the main playlist's numbers after a recording, until the player loads a new master playlist
             LoggedEarlyReloadSkipThisBreak: false,// AlignBackupSequence: native minus backup media sequence, fixed when a backup type is committed and applied to every poll of that type; null = not computed
             FastAutoplayConsecutive: 0,// Count of consecutive breaks won by fast-autoplay without testing Source-tier. Triggers periodic re-probe to detect channel recovery (Twitch reversing CSAI delivery). Reset when full Source-tier probe runs or Source-tier wins.
             // Reload cooldown
@@ -465,6 +480,13 @@
                     ${getServerTimeFromM3u8.toString()}
                     ${replaceServerTimeInM3u8.toString()}
                     ${getBackupSequenceOffset.toString()}
+                    ${findLiveRecording.toString()}
+                    ${readLiveRecording.toString()}
+                    ${parseLiveRecording.toString()}
+                    ${buildLiveRecordingPlaylist.toString()}
+                    ${playLiveRecording.toString()}
+                    ${leaveLiveRecording.toString()}
+                    ${resetPlayerNumbering.toString()}
                     ${shiftMediaSequence.toString()}
                     ${planUntrackedAdReload.toString()}
                     ${isReplayPlaylist.toString()}
@@ -489,6 +511,7 @@
                     UntrackedReload = ${UntrackedReload};
                     KeepBackupSessions = ${KeepBackupSessions};
                     OpenBackupEarly = ${OpenBackupEarly};
+                    LiveRecordingBackup = ${LiveRecordingBackup};
                     BackupTokensSignedOut = ${BackupTokensSignedOut};
                     LiveMarkerBreakEnd = ${LiveMarkerBreakEnd};
                     ExtraBackupTypes = ${ExtraBackupTypes};
@@ -618,7 +641,7 @@
                             stopDriftCorrection();
                         }
                     } else if (e.data.key == 'PauseResumePlayer') {
-                        doTwitchPlayerTask(true, false);
+                        doTwitchPlayerTask(true, false, e.data.kind);
                     } else if (e.data.key == 'ReloadPlayer') {
                         doTwitchPlayerTask(false, true, e.data.kind);
                     }
@@ -874,8 +897,7 @@
                                     }
                                 }
                                 ActiveStreamInfo = streamInfo;
-                                streamInfo.LastServedBackupM3U8 = null;// a new master request is a new player with its own numbering
-                                streamInfo.LastBlankedSequence = 0;
+                                resetPlayerNumbering(streamInfo);
                                 streamInfo.LastSeenAt = Date.now();
                                 // Note: do NOT set streamInfo.LastPlayerReload here. It was previously
                                 // set unconditionally on new stream session creation, which caused the
@@ -1731,7 +1753,7 @@
     // blocking the ad request cannot help. Other viewers get the same replay as plain <folder>/<quality>/index-dvr.m3u8
     // files without ads, so point the master at those. A quality without a plain file is dropped, or the player could
     // switch to an ad-stitched one. Returns the master unchanged when no plain file is found. From Helli24 68.23.0/68.23.1 (#67).
-    async function swapReplayAdPlaylists(videoId, masterText, realFetch) {
+    async function swapReplayAdPlaylists(videoId, masterText, realFetch, signedOut = false) {
         const lines = masterText.split(/\r?\n/);
         const variants = [];
         for (let i = 0; i < lines.length - 1; i++) {
@@ -1744,7 +1766,7 @@
         if (variants.length === 0) return masterText;
         try {
             if (ReplayDvrBases[videoId] === undefined) {
-                const response = await gqlRequest({ query: 'query { video(id: "' + videoId + '") { seekPreviewsURL } }' }, BackupRequestTimeout);
+                const response = await gqlRequest({ query: 'query { video(id: "' + videoId + '") { seekPreviewsURL } }' }, BackupRequestTimeout, signedOut);
                 if (response.status !== 200) throw new Error('GQL HTTP ' + response.status);
                 ReplayDvrBases[videoId] = getReplayDvrBase((await response.json())?.data?.video?.seekPreviewsURL);
             }
@@ -1771,6 +1793,244 @@
             tasLog('[AD DEBUG] Replay has ad-stitched playlists and no plain files were found (' + err.message + ') — ads in this replay are not blocked');
             return masterText;
         }
+    }
+    // LiveRecordingBackup: many channels save their broadcasts, and Twitch writes that recording while the channel is live,
+    // without the ads it stitches into the live video. Adapted from Helli24 68.24.0-68.24.2 (MIT, Helli24/TwitchAdSolutions
+    // PRs 73-75); idea and measurements from Purple AdBlock, also in TTV-AB. The functions below run in the worker.
+    // Looks the recording up with a signed-out replay token: resolves to its H.264 master playlist, or null. Never rejects.
+    function findLiveRecording(streamInfo, realFetch) {
+        const known = streamInfo.LiveRecording;
+        if (known && (!known.done || Date.now() - known.startedAt < (known.master ? LiveRecordingKeepMs : LiveRecordingRetryMs))) {
+            return known.promise;
+        }
+        const lookup = { startedAt: Date.now(), done: false, master: null, promise: null };
+        streamInfo.LiveRecording = lookup;
+        const request = async (body, what) => {
+            const response = await gqlRequest(body, BackupRequestTimeout, true);
+            if (response.status !== 200) throw new Error(what + ' answered HTTP ' + response.status);
+            return response.json();
+        };
+        lookup.promise = (async () => {
+            let reason = '';
+            try {
+                // Always signed out: signed in it found the recording in none of 5 tries (Helli24 68.24.2 field log).
+                const answer = await request({
+                    query: 'query($login: String!) { user(login: $login) { stream { archiveVideo { id status } } } }',
+                    variables: { login: streamInfo.ChannelName }
+                }, 'the recording lookup');
+                const video = answer?.data?.user?.stream?.archiveVideo;
+                if (answer?.errors?.length) throw new Error('the recording lookup was refused');
+                if (video?.status !== 'RECORDING' || !/^\d+$/.test(video.id)) throw new Error('the channel does not record this stream');
+                const token = (await request({
+                    operationName: 'PlaybackAccessToken',
+                    variables: { isLive: false, login: '', isVod: true, vodID: String(video.id), playerType: 'site', platform: 'web' },
+                    extensions: { persistedQuery: { version: 1, sha256Hash: 'ed230aa1e33e07eebb8928504583da78a5173989fadfb1ac94be06a04f3cdbe9' } }
+                }, 'the recording token'))?.data?.videoPlaybackAccessToken;
+                if (!token?.value || !token.signature) throw new Error('Twitch gave no token for the recording');
+                const usherUrl = new URL('https://usher.ttvnw.net/vod/' + video.id + '.m3u8');
+                const params = {
+                    allow_source: 'true', platform: 'web', player_backend: 'mediaplayer', playlist_include_framerate: 'true', supported_codecs: 'avc1',
+                    play_session_id: Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join(''),
+                    sig: token.signature, token: token.value
+                };
+                for (const name of Object.keys(params)) usherUrl.searchParams.set(name, params[name]);
+                const outcome = {};
+                const master = await fetchPlaylist(usherUrl.href, realFetch, BackupRequestTimeout, false, outcome);
+                if (!master) throw new Error('its master playlist did not load (' + (outcome.result || 'request failed') + ')');
+                const lines = (await swapReplayAdPlaylists(String(video.id), master, realFetch, true)).split(/\r?\n/);
+                const usable = [];
+                for (let i = 0; i < lines.length - 1; i++) {
+                    if (lines[i].startsWith('#EXT-X-STREAM-INF') && !lines[i + 1].includes('/v1/vod/') && videoCodecFamily(parseAttributes(lines[i]).CODECS) === 'avc') {
+                        usable.push(lines[i], lines[i + 1]);
+                    }
+                }
+                if (usable.length === 0) throw new Error('it has no usable H.264 quality');
+                lookup.master = usable.join('\n');
+            } catch (err) {
+                reason = err.message;
+            }
+            lookup.done = true;
+            tasLog('[AD DEBUG] Live recording ' + (lookup.master ? 'found in ' + (Date.now() - lookup.startedAt) + 'ms — it plays if no backup is ad-free' : 'not available — ' + reason) + ' (LiveRecordingBackup)');
+            return lookup.master;
+        })();
+        return lookup.promise;
+    }
+    // The recording gains one 10s segment at a time and lists the whole broadcast, so it is read at most every
+    // LiveRecordingReadMs; after a failed read the last one serves for LiveRecordingStaleMs.
+    async function readLiveRecording(streamInfo, playlistUrl, realFetch) {
+        const last = streamInfo.LiveRecordingRead?.url === playlistUrl ? streamInfo.LiveRecordingRead : null;
+        if (last && Date.now() - last.at < LiveRecordingReadMs) return { text: last.text, reason: '' };
+        const outcome = {};
+        const text = await fetchPlaylist(playlistUrl, realFetch, BackupRequestTimeout, true, outcome);
+        if (text) {
+            streamInfo.LiveRecordingRead = { url: playlistUrl, text, at: Date.now() };
+            return { text, reason: '' };
+        }
+        const gone = /^(?:HTTP 4(?:03|04|10)|invalid-response)$/.test(outcome.result);
+        if (last && !gone && Date.now() - last.at < LiveRecordingStaleMs) return { text: last.text, reason: '' };
+        return { text: null, reason: outcome.result === 'invalid-response' ? 'its playlist has no segments' : 'its playlist did not load (' + (outcome.result || 'request failed') + ')' };
+    }
+    // endMs: when the newest segment ends. Recordings have no dates of their own; #ID3-EQUIV-TDTG, the time Twitch last wrote the
+    // playlist, was within a second of the newest segment's end on 10 of 10 channels (2026-12-26, compared by video timestamps).
+    function parseLiveRecording(text) {
+        const parsed = { version: '3', targetDuration: '10', segments: [], endMs: NaN, ended: false };
+        let tags = [], map = null, elapsed = 0, duration = 0;
+        for (const line of text.split('\n')) {
+            if (!line) continue;
+            if (!line.startsWith('#')) {
+                parsed.segments.push({ tags, map, uri: line, elapsed });
+                elapsed += duration;
+                parsed.endMs += duration * 1000;
+                tags = [];
+            } else if (line.startsWith('#EXTINF:')) {
+                duration = parseFloat(line.slice(8)) || 0;
+                tags.push(line);
+            } else if (line.startsWith('#EXT-X-PROGRAM-DATE-TIME:')) {
+                parsed.endMs = Date.parse(line.slice(25));
+                tags.push(line);
+            } else if (line === '#EXT-X-DISCONTINUITY' || line.startsWith('#EXT-X-BYTERANGE:')) {
+                tags.push(line);
+            } else if (line.startsWith('#EXT-X-MAP:')) {
+                map = line;
+            } else if (line.startsWith('#EXT-X-VERSION:')) {
+                parsed.version = line.slice(15);
+            } else if (line.startsWith('#EXT-X-TARGETDURATION:')) {
+                parsed.targetDuration = line.slice(22);
+            } else if (line === '#EXT-X-ENDLIST') {
+                parsed.ended = true;
+            }
+        }
+        if (Number.isNaN(parsed.endMs)) {
+            const writtenAt = (text.match(/^#ID3-EQUIV-TDTG:(\S+)/m) || [])[1];
+            parsed.endMs = Date.parse(writtenAt + (/(?:Z|[+-]\d\d:?\d\d)$/.test(writtenAt) ? '' : 'Z'));
+        }
+        return parsed;
+    }
+    // The end of the recording as a live playlist, numbered after everything the player has used. The player starts on the newest
+    // LiveRecordingStartSegments; from there the list grows to LiveRecordingWindowSegments and slides.
+    function buildLiveRecordingPlaylist(parsed, active) {
+        const segments = parsed.segments;
+        active.join ??= Math.max(segments.length - LiveRecordingStartSegments, 0);
+        active.base ??= active.next - active.join;
+        const first = Math.min(Math.max(active.join, segments.length - LiveRecordingWindowSegments), segments.length - 1);
+        const lines = ['#EXTM3U', '#EXT-X-VERSION:' + parsed.version, '#EXT-X-TARGETDURATION:' + parsed.targetDuration,
+            '#EXT-X-MEDIA-SEQUENCE:' + (active.base + first), '#EXT-X-TWITCH-ELAPSED-SECS:' + segments[first].elapsed.toFixed(3)];
+        let map = null;
+        for (const segment of segments.slice(first)) {
+            if (segment.map !== map) {
+                map = segment.map;
+                lines.push(map);
+            }
+            lines.push(...segment.tags, segment.uri);
+        }
+        active.lastNumber = Math.max(active.lastNumber, active.base + segments.length - 1);
+        active.lastEndMs = parsed.endMs;
+        return lines.join('\n') + '\n';
+    }
+    // The playlist for this poll while the recording plays, starting it if needed; null when it cannot be used, and then not again
+    // in this break. textStr is what Twitch sent for this poll.
+    async function playLiveRecording(streamInfo, resolution, textStr, realFetch) {
+        const active = streamInfo.ActiveLiveRecording;
+        if (!active && streamInfo.LiveRecordingFailedBreak === streamInfo.AdBreakStartedAt) return null;
+        const master = active ? active.master : await Promise.race([findLiveRecording(streamInfo, realFetch), new Promise(resolve => setTimeout(resolve, LiveRecordingMaxWaitMs, null))]);
+        if (!master) return null;
+        const variantUrl = videoCodecFamily(resolution.Codecs) === 'avc' ? getStreamUrlForResolution(master, resolution, null) : null;
+        const read = variantUrl ? await readLiveRecording(streamInfo, variantUrl, realFetch) : { text: null, reason: 'it has no quality in the codec of the stream' };
+        const parsed = read.text && parseLiveRecording(read.text);
+        let reason = read.reason;
+        let behindSec = NaN;
+        if (parsed) {
+            const liveM3u8 = textStr.includes(',live') ? textStr : streamInfo.LastCleanNativeM3U8;
+            const newestMs = Date.parse((textStr.match(/#EXT-X-PROGRAM-DATE-TIME:[^\r\n]+/g) || []).pop()?.slice(25));
+            behindSec = (newestMs + 2000 - parsed.endMs) / 1000;
+            if (hasAdTags(read.text)) reason = 'it lists ads';
+            else if (parsed.ended) reason = 'it has ended';
+            else if (read.text.includes('#EXT-X-KEY')) reason = 'it is encrypted';
+            else if (active) {
+                if (parsed.segments.length > active.count) {
+                    active.count = parsed.segments.length;
+                    active.grownAt = Date.now();
+                } else if (Date.now() - active.grownAt > LiveRecordingStaleMs) {
+                    reason = 'it got no new segment for ' + Math.round((Date.now() - active.grownAt) / 1000) + 's';
+                }
+            } else if (liveM3u8 && read.text.includes('#EXT-X-MAP') !== liveM3u8.includes('#EXT-X-MAP')) reason = 'its segment format differs from the stream';
+            else if (behindSec > LiveRecordingMaxBehindSec) reason = 'its newest segment ends ' + Math.round(behindSec) + 's behind live';
+        }
+        if (reason) {
+            streamInfo.LiveRecordingFailedBreak = streamInfo.AdBreakStartedAt;
+            streamInfo.LiveRecording = null;
+            tasLog('[AD DEBUG] Live recording ' + (active ? 'stopped' : 'not used') + ' — ' + reason + '; this break goes on without it');
+            return null;
+        }
+        if (!active) {
+            const lastNumber = m3u8 => parseInt((m3u8.match(/#EXT-X-MEDIA-SEQUENCE:(\d+)/) || [])[1]) + (m3u8.match(/#EXTINF/g) || []).length - 1 || 0;
+            // The last backup is stored with Twitch's own numbers; the player got them shifted.
+            const used = [textStr, ...streamInfo.LastProcessedPlaylist.values()].map(lastNumber)
+                .concat(streamInfo.LastBlankedSequence, streamInfo.LastServedBackupM3U8 ? lastNumber(streamInfo.LastServedBackupM3U8) + streamInfo.BackupSequenceOffset : 0);
+            streamInfo.ActiveLiveRecording = {
+                master, startedAt: Date.now(), next: Math.max(...used) + 1,
+                base: null,// number of the recording's first segment, fixed for the whole break
+                join: null,// index of the segment the player starts on; null = the newest ones
+                count: parsed.segments.length, grownAt: Date.now(), polls: 0, lastNumber: -1, lastEndMs: NaN
+            };
+            tasLog('[AD DEBUG] Playing the live recording — no backup is ad-free; its newest segment ends ' + (Number.isNaN(behindSec) ? 'at an unknown distance' : behindSec.toFixed(1) + 's') + ' behind live. The picture stays behind live until the ad is over (LiveRecordingBackup)');
+            // The player holds blanked ads or nothing and starts on the recording when restarted. On the first poll of a page
+            // load it has nothing yet and starts there by itself.
+            if (streamInfo.LastServedBackupM3U8 || streamInfo.LastCleanNativePlaylistAt || streamInfo.TotalAllStrippedPolls > 0) {
+                postStreamMessage(streamInfo, { key: 'PauseResumePlayer', kind: 'live-recording' });
+            }
+        }
+        streamInfo.ActiveLiveRecording.polls++;
+        streamInfo.IsStrippingAdSegments = false;
+        streamInfo.ConsecutiveAllStrippedPolls = 0;
+        const masterLines = master.split('\n');
+        postStreamMessage(streamInfo, {
+            key: 'UpdateAdBlockBanner',
+            isMidroll: streamInfo.IsMidroll,
+            hasAds: true,
+            isStrippingAdSegments: false,
+            numStrippedAdSegments: streamInfo.NumStrippedAdSegments,
+            activeBackupPlayerType: 'live-recording',
+            backupQuality: parseAttributes(masterLines[masterLines.indexOf(variantUrl) - 1]).RESOLUTION,
+            allBackupsAdLaden: true// a reload would only start another preroll
+        });
+        return buildLiveRecordingPlaylist(parsed, streamInfo.ActiveLiveRecording);
+    }
+    // Takes the player off the recording: renumbers this and all later playlists so that the first live segment after the
+    // recording gets the next number, until the player asks for a new master playlist. In a hidden tab that reload waits.
+    function leaveLiveRecording(streamInfo, textStr) {
+        const active = streamInfo.ActiveLiveRecording;
+        streamInfo.ActiveLiveRecording = null;
+        streamInfo.LastServedBackupM3U8 = null;
+        streamInfo.BackupSequenceOffset = null;
+        streamInfo.ActiveBackupPlayerType = null;
+        streamInfo.LastBlankedSequence = active.lastNumber;
+        streamInfo.LastServedLiveMs = active.lastEndMs - 2000 || 0;
+        tasLog('[AD DEBUG] Leaving the live recording after ' + Math.round((Date.now() - active.startedAt) / 1000) + 's (' + active.polls + ' playlist polls)');
+        const first = parseInt((textStr.match(/#EXT-X-MEDIA-SEQUENCE:(\d+)/) || [])[1]);
+        if (Number.isNaN(first)) return textStr;
+        let number = first - 1, segmentMs = NaN, fresh = null;
+        for (const line of textStr.split('\n')) {
+            if (line.startsWith('#EXT-X-PROGRAM-DATE-TIME:')) segmentMs = Date.parse(line.slice(25));
+            if (!line.startsWith('#EXTINF')) continue;
+            number++;
+            if (fresh === null && line.includes(',live') && segmentMs >= active.lastEndMs - 1000) fresh = number;
+        }
+        // Without dates the newest three segments count as new; with them, none does until the live video has passed the recording.
+        fresh ??= Number.isNaN(segmentMs) || Number.isNaN(active.lastEndMs) ? Math.max(number - 2, first) : number + 1;
+        const offset = active.lastNumber + 1 - fresh;
+        streamInfo.ReturnSequenceOffset += offset;
+        return shiftMediaSequence(textStr, offset);
+    }
+    // A player that loads a new master playlist starts its own numbering, and on the recording at its newest segments.
+    function resetPlayerNumbering(streamInfo) {
+        streamInfo.LastServedBackupM3U8 = null;
+        streamInfo.LastBlankedSequence = 0;
+        if (streamInfo.ReturnSequenceOffset) {
+            streamInfo.ReturnSequenceOffset = 0;
+            streamInfo.BackupSequenceOffset = null;
+        }
+        if (streamInfo.ActiveLiveRecording) streamInfo.ActiveLiveRecording.join = null;
     }
     // Core ad-blocking logic: detect ads in m3u8, fetch backup streams, strip ad segments
     function processM3U8(url, textStr, realFetch, requestId = 0, requestedStream = StreamInfosByUrl[url]) {
@@ -1846,9 +2106,9 @@
         if (HasTriggeredPlayerReload) {
             HasTriggeredPlayerReload = false;
             streamInfo.LastPlayerReload = Date.now();
-            streamInfo.LastServedBackupM3U8 = null;// a reloaded player starts its own numbering
-            streamInfo.LastBlankedSequence = 0;
+            resetPlayerNumbering(streamInfo);
         }
+        if (streamInfo.ReturnSequenceOffset) textStr = shiftMediaSequence(textStr, streamInfo.ReturnSequenceOffset);
         // Detection diagnostic: if Twitch shuts a stream down (anti-ad-block detection
         // response observed in field reports), the m3u8 transitions to a stream-end shape
         // — `EXT-X-ENDLIST` present and no `#EXTINF:` segment lines. Log once per stream
@@ -1938,6 +2198,8 @@
                 streamInfo.FreezeStartedAt = 0;
                 streamInfo.CsaiOnlyThisBreak = false;// Reset sticky CSAI flag for new break
                 streamInfo.AllBackupsAdLaden = false;// a search still in flight from the previous break must not carry this over
+                streamInfo.NoCleanBackupThisBreak = false;
+                if (LiveRecordingBackup) findLiveRecording(streamInfo, realFetch);// not awaited: the backups are searched meanwhile
                 tasLog('[AD DEBUG] Ad detected — type: ' + (streamInfo.IsMidroll ? 'midroll' : 'preroll') + ', channel: ' + streamInfo.ChannelName + ', pod: ' + podLength + ' ad(s) (~' + (podLength * 30) + 's expected), signifiers: ' + getMatchedAdSignifiers(textStr).join(', '));
                 postStreamMessage(streamInfo, {
                     key: 'UpdateAdBlockBanner',
@@ -1999,6 +2261,12 @@
                     key: 'ReloadPlayer',
                     kind: 'codec-swap'
                 });
+            }
+            if (streamInfo.ActiveLiveRecording) {
+                const recordingM3u8 = await playLiveRecording(streamInfo, currentResolution, textStr, realFetch);
+                if (recordingM3u8) return recordingM3u8;
+                textStr = leaveLiveRecording(streamInfo, textStr);
+                postStreamMessage(streamInfo, { key: 'PauseResumePlayer', kind: 'live-recording' });
             }
             // Sticky CSAI fast path: if a prior poll in THIS break already confirmed the break
             // is CSAI-only (all segments live on poll 1), stay on the fast path for the rest
@@ -2192,8 +2460,10 @@
             const refusedBackupTypes = new Map();
             let usableBackupMedia = false;
             let backupSearchRan = false;
+            let probedTypes = 0;
             for (let playerTypeIndex = startIndex; !backupM3u8 && playerTypeIndex < playerTypesToTry.length && Date.now() < backupSearchDeadline && Date.now() >= streamInfo.BackupRetryAt; playerTypeIndex++) {
                 const playerType = playerTypesToTry[playerTypeIndex];
+                probedTypes = playerTypeIndex + 1;
                 const realPlayerType = playerType.replace('-CACHED', '');
                 const failedAt = streamInfo.FailedBackupPlayerTypes.get(realPlayerType);
                 // 5s (was 15s): in the CSAI-flip world a contaminated backup type can
@@ -2435,6 +2705,18 @@
                 streamInfo.BackupRetryAt = 0;
                 tasLog('[AD DEBUG] Signed-out backups gave nothing to play (' + [...refusedBackupTypes].map(([type, reason]) => type + ': ' + reason).join(', ') + ') — retrying backups signed in for this stream');
             }
+            // Not after a quick probe or a search that BackupRetryAt skipped, nor when the search is about to be repeated signed in.
+            if (backupM3u8 && !backupHasAds(backupM3u8)) {
+                streamInfo.NoCleanBackupThisBreak = false;
+            } else if (backupSearchRan && !(signedOutSearch && streamInfo.SignedInBackupFallback)
+                && (probedTypes === playerTypesToTry.length || (Date.now() >= backupSearchDeadline && streamInfo.LoggedBackupAdsByType?.size > 0))) {
+                streamInfo.NoCleanBackupThisBreak = true;
+            }
+            // A clean backup always wins, 360p included. An ended broadcast is passed on to the player.
+            if (LiveRecordingBackup && streamInfo.NoCleanBackupThisBreak && currentCodecFamily === 'avc' && !textStr.includes('#EXT-X-ENDLIST') && !backupM3u8?.includes('#EXT-X-ENDLIST')) {
+                const recordingM3u8 = await playLiveRecording(streamInfo, currentResolution, textStr, realFetch);
+                if (recordingM3u8) return recordingM3u8;
+            }
             if (backupM3u8 && streamInfo.IsShowingAd) {
                 if (AlignBackupSequence) {
                     // A session opened during an ad starts near 0, so without a new offset the player took everything after
@@ -2446,6 +2728,10 @@
                         // (Helli24 68.23.2 field log).
                         const alignment = streamInfo.LastServedBackupM3U8 ? getBackupSequenceOffset(streamInfo.LastServedBackupM3U8, backupM3u8, true)
                             : getBackupSequenceOffset(textStr, backupM3u8);
+                        // The live segment number moved along with the main playlist after a recording, so it hides that shift.
+                        if (streamInfo.ReturnSequenceOffset && !streamInfo.LastServedBackupM3U8 && !isNaN(alignment.native.liveOffset) && !isNaN(alignment.backup.liveOffset)) {
+                            alignment.offset += streamInfo.ReturnSequenceOffset;
+                        }
                         if (streamInfo.LastServedBackupM3U8) {
                             // The last backup is stored with Twitch's own numbers; the player got them shifted.
                             alignment.offset += streamInfo.BackupSequenceOffset;
@@ -2599,7 +2885,10 @@
             // probes and bumped to 3 in v6.6.7 ("Ad-End Re-Entry Stability") — Twitch can
             // serve a clean playlist mid-break before re-injecting markers, and 2 polls
             // (~4s) wasn't always enough to ride out the bounce.
-            if (streamInfo.CleanPlaylistCount >= 3 || !hasLiveSegments || slowPathReady) {
+            // The player asks for the recording only about every 10 seconds, so 3 polls would keep it there 20-30 seconds longer.
+            // One is enough once Twitch marks the stream live after the ad with 8 seconds of live video, else two 4 seconds apart.
+            const recordingEndReady = !!streamInfo.ActiveLiveRecording && (streamInfo.LiveMarkerCleanPolls > 0 || (streamInfo.CleanPlaylistCount >= 2 && elapsedSinceCandidate >= 4000));
+            if (streamInfo.CleanPlaylistCount >= 3 || !hasLiveSegments || slowPathReady || recordingEndReady) {
                 if (slowPathReady && streamInfo.CleanPlaylistCount < 3) {
                     tasLog('[AD DEBUG] Slow-path ad-end escalation — ' + (streamInfo.AdEndBounceCount || 0) + ' marker bounces, ' + (elapsedSinceCandidate / 1000).toFixed(1) + 's since first clean poll');
                 }
@@ -2662,6 +2951,7 @@
                 streamInfo.BackupSequenceOffset = null;
                 streamInfo.ActiveBackupWasClean = false;
                 streamInfo.AllBackupsAdLaden = false;
+                streamInfo.NoCleanBackupThisBreak = false;
                 streamInfo.LoggedEarlyReloadSkipThisBreak = false;
                 streamInfo.LoggedLastResortThisBreak = false;
                 streamInfo.LastServedBackupM3U8 = null;
@@ -2669,7 +2959,15 @@
                 streamInfo.LastServedLiveMs = 0;
                 streamInfo.LoggedBackupAdOverThisBreak = false;
                 // A no-strip break needs a reset only if backup playback changed the media source.
-                if (!hadStrippedSegments) {
+                if (streamInfo.ActiveLiveRecording) {
+                    // Only a new player gets back to live, whatever the reload settings and cooldowns say.
+                    textStr = leaveLiveRecording(streamInfo, textStr);
+                    streamInfo.IsUsingModifiedM3U8 = false;
+                    streamInfo.LastPlayerReload = Date.now();
+                    streamInfo.ReloadTimestamps.push(Date.now());
+                    tasLog('[AD DEBUG] End-of-break reload: live recording — returning to live');
+                    postStreamMessage(streamInfo, { key: 'ReloadPlayer', kind: 'live-recording' });
+                } else if (!hadStrippedSegments) {
                     tasLog(streamInfo.LastCommittedBackupPlayerType
                         ? (strippedThisBreak > 0
                             ? '[AD DEBUG] The ' + streamInfo.LastCommittedBackupPlayerType + ' backup covered the end of the break'
@@ -2738,6 +3036,12 @@
                         });
                     }
                 }
+            }
+            if (streamInfo.ActiveLiveRecording) {
+                const recordingM3u8 = await playLiveRecording(streamInfo, streamInfo.Urls[url], textStr, realFetch);
+                if (recordingM3u8) return recordingM3u8;
+                textStr = leaveLiveRecording(streamInfo, textStr);
+                postStreamMessage(streamInfo, { key: 'PauseResumePlayer', kind: 'live-recording' });
             }
         }
         postStreamMessage(streamInfo, {
@@ -3729,7 +4033,7 @@
             }
             if (adBlockDiv != null) {
                 isActivelyStrippingAds = data.isStrippingAdSegments;
-                adBlockDiv.P.textContent = 'Blocking' + (data.isMidroll ? ' midroll' : '') + ' ads' + (data.isStrippingAdSegments ? ' (stripping)' : '') + (data.activeBackupPlayerType ? ' (' + data.activeBackupPlayerType + ')' : '');// + (data.numStrippedAdSegments > 0 ? ` (${data.numStrippedAdSegments})` : '');
+                adBlockDiv.P.textContent = 'Blocking' + (data.isMidroll ? ' midroll' : '') + ' ads' + (data.isStrippingAdSegments ? ' (stripping)' : '') + (data.activeBackupPlayerType === 'live-recording' ? ' — playing the recording of this stream, a little behind live' : data.activeBackupPlayerType ? ' (' + data.activeBackupPlayerType + ')' : '');// + (data.numStrippedAdSegments > 0 ? ` (${data.numStrippedAdSegments})` : '');
                 adBlockDiv.style.display = data.hasAds && playerBufferState.isLive ? 'block' : 'none';
             }
             if (data.hasAds) {
@@ -3747,17 +4051,19 @@
             watchPlayerErrors.timer = setTimeout(checkPlayerErrorScreen, 6000);
         });
     }
+    function clearInferredPauseIntent() {
+        if (playerBufferState.pauseIntentSource !== 'inferred') return;
+        playerBufferState.userPauseIntent = false;
+        playerBufferState.pauseIntentVideo = null;
+        playerBufferState.pauseIntentSource = null;
+    }
     function checkPlayerErrorScreen() {
         // On iOS a reloaded player needs a tap to start, as the error screen does.
         if (iosSoftReload || navigator.onLine === false || Date.now() - (checkPlayerErrorScreen.reloadedAt || 0) < 300000) return;
         if (!document.querySelector('[data-a-target="player-overlay-content-gate"]') || getPlayerAndState()?.player?.getState?.() === 'Playing') return;
         checkPlayerErrorScreen.reloadedAt = Date.now();
         // The error stops the video, which looks like a pause; only a pause with real input is the viewer's.
-        if (playerBufferState.pauseIntentSource === 'inferred') {
-            playerBufferState.userPauseIntent = false;
-            playerBufferState.pauseIntentVideo = null;
-            playerBufferState.pauseIntentSource = null;
-        }
+        clearInferredPauseIntent();
         tasLog('[AD DEBUG] Twitch player error screen still up 6s after the error — hard reload');
         doTwitchPlayerTask(false, true, 'player-error');
     }
@@ -3936,12 +4242,14 @@
     function doTwitchPlayerTask(isPausePlay, isReload, reloadKind) {
         // These kinds need a new player and token even when playback looks healthy: the playing
         // stream itself is the problem (unfiltered by an unhooked worker or an unregistered playlist).
-        const forcesReset = isReload && ['early', 'worker-recovery', 'untracked-ads', 'codec-swap', 'player-error'].includes(reloadKind);
+        const forcesReset = isReload && ['early', 'worker-recovery', 'untracked-ads', 'codec-swap', 'player-error', 'live-recording'].includes(reloadKind);
         if (isReload || isPausePlay) recordTASDiagnostic({ event: isReload ? 'reload-request' : 'pause-play', reason: reloadKind || 'normal' });
         // Twitch leaves a restarted live player Idle with no source while the page is hidden, and
         // play() does not wake it (issue #74, live Chrome repro). A pause/play restarts a live stream
         // too. The stream keeps playing if left alone, so run the task once the page is visible again.
         if ((isReload || isPausePlay) && document.hidden) {
+            // The numbering continues through the recording, so a hidden player goes on without a restart.
+            if (isPausePlay && reloadKind === 'live-recording') return;
             deferTwitchPlayerTask(isPausePlay, isReload, reloadKind, forcesReset);
             return;
         }
@@ -3971,6 +4279,8 @@
             recordTASDiagnostic({ event: 'recovery-blocked', reason: 'unavailable' });
             return;
         }
+        // Twitch pauses a player whose buffer ran empty. Only a pause with real input is the viewer's.
+        if (reloadKind === 'live-recording') clearInferredPauseIntent();
         if (playerState.props?.content?.type !== 'live' || playerBufferState.userPauseIntent) {
             recordTASDiagnostic({ event: 'recovery-blocked', reason: playerBufferState.userPauseIntent ? 'user-pause' : 'not-live' });
             return;
@@ -3979,7 +4289,7 @@
         const wasPaused = playerPaused || player.core?.paused;
         // Paused decoder internals can be the failure requiring a reset, not a user action.
         // A player on Twitch's error screen reports paused too; a pause by the viewer returned above.
-        const requiredReset = forcesReset && (!playerPaused || reloadKind === 'player-error') && !document.pictureInPictureElement;
+        const requiredReset = forcesReset && (!playerPaused || reloadKind === 'player-error' || reloadKind === 'live-recording') && !document.pictureInPictureElement;
         // A player our own reload built that never loaded a frame is not paused by the user: it is the
         // stuck "offline" player from #90 (paused at 0, readyState 0, ~50 s after an early reload).
         // The weJustPaused window below is only 10 s, so without this recovery stops for good.
@@ -3991,7 +4301,7 @@
             tasLog('[AD DEBUG] Player from our last reload never started (paused at 0, no data) — recovering instead of treating it as a user pause');
         }
         if (wasPaused && !requiredReset && !stuckAfterOurReload) {
-            if (playerBufferState.weJustPaused && (Date.now() - playerBufferState.weJustPaused) < 10000) {
+            if (reloadKind === 'live-recording' || (playerBufferState.weJustPaused && (Date.now() - playerBufferState.weJustPaused) < 10000)) {
                 try { player.play()?.catch?.(() => {}); } catch {}
             } else {
                 recordTASDiagnostic({ event: 'recovery-blocked', reason: 'paused' });
@@ -4484,7 +4794,7 @@
         if (status !== 200) return 'http-error';
         try {
             const parsed = JSON.parse(body);
-            const token = parsed?.data?.streamPlaybackAccessToken || parsed?.streamPlaybackAccessToken;
+            const token = parsed?.data?.streamPlaybackAccessToken || parsed?.streamPlaybackAccessToken || parsed?.data?.videoPlaybackAccessToken;
             if (token && typeof token.signature === 'string' && typeof token.value === 'string') return 'ok';
             return parsed?.errors ? 'api-error' : 'invalid-response';
         } catch { return 'invalid-response'; }
@@ -4499,7 +4809,7 @@
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.62',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.63',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -4600,16 +4910,16 @@
                 }
             }
             if (data.playerType !== undefined) {
-                entry.playerType = ['popout', 'embed', 'site', 'site-IOS', 'site-android', 'site-android+login', 'channel_home_live', 'dashboard', 'mobile_web', 'autoplay', 'picture-by-picture', 'picture-by-picture+login'].includes(data.playerType) ? data.playerType : 'unknown';
+                entry.playerType = ['popout', 'embed', 'site', 'site-IOS', 'site-android', 'site-android+login', 'channel_home_live', 'dashboard', 'mobile_web', 'autoplay', 'picture-by-picture', 'picture-by-picture+login', 'live-recording'].includes(data.playerType) ? data.playerType : 'unknown';
             }
             if (data.quality !== undefined) entry.quality = /^\d{1,5}x\d{1,5}$/.test(data.quality) ? data.quality : 'unknown';
             if (Number.isFinite(data.durationMs)) entry.durationMs = Math.min(60000, Math.max(0, data.durationMs));
             if (data.event === 'reload-request') {
-                entry.reason = ['early', 'worker-error', 'worker-recovery', 'untracked-ads', 'normal'].includes(data.reason) ? data.reason : 'normal';
+                entry.reason = ['early', 'worker-error', 'worker-recovery', 'untracked-ads', 'live-recording', 'normal'].includes(data.reason) ? data.reason : 'normal';
                 state.current.recovery = entry.reason;
             }
             if (data.event === 'deferred-task') {
-                entry.reason = ['early', 'worker-error', 'worker-recovery', 'untracked-ads', 'normal', 'pause-play'].includes(data.reason) ? data.reason : 'normal';
+                entry.reason = ['early', 'worker-error', 'worker-recovery', 'untracked-ads', 'live-recording', 'normal', 'pause-play'].includes(data.reason) ? data.reason : 'normal';
             }
             if (data.event === 'backup-selected') {
                 state.current.backup = entry.playerType || 'unknown';
@@ -4703,6 +5013,7 @@
             ['alignBackupSequence', 'Align backup segments with the live stream', true, 'boolean', 'Match segment numbering so the player can continue when switching to a backup.'],
             ['keepBackupSessions', 'Reuse backup stream sessions', true, 'boolean', 'Keep a backup session for up to 60 seconds while it still carries ads.'],
             ['openBackupEarly', 'Open a backup stream before ads start', false, 'boolean', 'Experimental. Keeps one backup stream ready between ad breaks, because streams opened during a break often have ads. Uses a little more data.'],
+            ['liveRecordingBackup', 'Play the live recording when every backup has ads', false, 'boolean', 'Experimental. Works on channels that save their broadcasts. The picture runs about 25 seconds behind during the ad, then jumps back to live.'],
             ['backupTokensSignedOut', 'Request backup streams signed out', true, 'boolean', 'Backup stream tokens are requested without your login, so they do not inherit your account\'s ad break. Your own stream stays signed in.'],
             ['liveMarkerBreakEnd', 'End ad breaks on the live marker', true, 'boolean', 'End a break once Twitch marks the stream live again, instead of waiting 20-30 seconds for the old ad markers to leave the playlist.'],
             ['untrackedReload', 'Recover untracked live playlists', true, 'boolean', 'Reload the player when an untracked live playlist contains ads. Up to twice in 10 minutes.'],
@@ -5069,7 +5380,7 @@
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('vaft', '68.5.62');
+        initializeTASControls('vaft', '68.5.63');
         if (document.getElementById('seventv-extension')) {
             tasLog('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }
@@ -5215,6 +5526,10 @@
         if (localStorage.getItem('twitchAdSolutions_openBackupEarly') === 'true') {
             OpenBackupEarly = true;
             tasLog('[AD DEBUG] OpenBackupEarly enabled via localStorage — one backup session is kept open between ad breaks');
+        }
+        if (localStorage.getItem('twitchAdSolutions_liveRecordingBackup') === 'true') {
+            LiveRecordingBackup = true;
+            tasLog('[AD DEBUG] LiveRecordingBackup enabled via localStorage — when no backup is ad-free, the live recording of the channel plays (if it has one)');
         }
         if (localStorage.getItem('twitchAdSolutions_extraBackupTypes') === 'false') {
             ExtraBackupTypes = false;

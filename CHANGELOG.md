@@ -1,3 +1,10 @@
+## Unreleased
+
+- VAFT can play the live recording of a channel when no backup is ad-free. It is off by default; `twitchAdSolutions_liveRecordingBackup=true` or the settings panel turns it on. Many channels save their broadcasts, and Twitch writes that recording while the channel is live, without the ads that it stitches into the live video. With the setting on, VAFT looks the recording up when a break starts, always signed out, and plays it once a full backup search has found nothing clean. A clean backup, 360p included, is still used first. During the ad the picture runs about 25 seconds behind live. When the ad is over the player reloads and is live again, so that part of the stream is missed. A channel that does not record, keeps its recordings for subscribers or has no H.264 recording behaves as before. With the setting off there is no extra request and no change.
+- Adapted from Helli24 68.24.0 to 68.24.2 (MIT, [Helli24/TwitchAdSolutions#73](https://github.com/Helli24/TwitchAdSolutions/pull/73), [#74](https://github.com/Helli24/TwitchAdSolutions/pull/74) and [#75](https://github.com/Helli24/TwitchAdSolutions/pull/75)). The idea and its first measurements come from Purple AdBlock, and TTV-AB by GosuDRM has it too; no code was taken from either.
+- EVIDENCE
+- Versions: VAFT 68.5.63 (internal 148).
+
 ## v68.5.62 (2026-12-25)
 
 - VAFT plays a clean backup that it finds after a stretch of blanked ads. When every backup carries ads and the last live segments are over 30 seconds old, VAFT leaves the ad segments in the playlist and answers them with empty video, and the player uses up their numbers. A clean backup found then was lined up inside that range, so the player counted it as already played and stayed frozen, in a live run for 40 seconds. The first segment of the backup that the player has not shown now gets the number after the last blanked ad. The player then starts further back in the stream, up to about 28 seconds, until the reload at the end of the break. The part of a break in which every backup carries ads is as long as before.

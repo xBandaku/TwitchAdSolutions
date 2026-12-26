@@ -114,12 +114,12 @@ npm run benchmark
 
 These functions are serialized with `.toString()` into the worker blob and **cannot reference outer-scope variables**:
 
-`processM3U8` · `stripAdSegments` · `resolvePlaylistUrls` · `hookWorkerFetch` · `getAccessToken` · `gqlRequest` · `hasAdTags` · `getMatchedAdSignifiers` · `notifyAdComplete` · `getStreamUrlForResolution` · `parseAttributes` · `getServerTimeFromM3u8` · `replaceServerTimeInM3u8` · `pruneStreamInfos` · `createStreamInfo` · `getWasmWorkerJs` · `videoCodecFamily` · `resetAdEndTracking` · `triggerEarlyReloadIfNeeded` · `getBackupSequenceOffset` · `shiftMediaSequence` · `planUntrackedAdReload` · `hasOnlyLeftoverAdMarkers` · `backupHasAds` · `getBackupMasterUrl` · `readEarlyBackup` · `getExtraBackupTypes` · `isReplayPlaylist` · `getReplayMasterVideoId` · `getReplayDvrBase` · `swapReplayAdPlaylists`
+`processM3U8` · `stripAdSegments` · `resolvePlaylistUrls` · `hookWorkerFetch` · `getAccessToken` · `gqlRequest` · `hasAdTags` · `getMatchedAdSignifiers` · `notifyAdComplete` · `getStreamUrlForResolution` · `parseAttributes` · `getServerTimeFromM3u8` · `replaceServerTimeInM3u8` · `pruneStreamInfos` · `createStreamInfo` · `getWasmWorkerJs` · `videoCodecFamily` · `resetAdEndTracking` · `triggerEarlyReloadIfNeeded` · `getBackupSequenceOffset` · `shiftMediaSequence` · `planUntrackedAdReload` · `hasOnlyLeftoverAdMarkers` · `backupHasAds` · `getBackupMasterUrl` · `readEarlyBackup` · `getExtraBackupTypes` · `isReplayPlaylist` · `getReplayMasterVideoId` · `getReplayDvrBase` · `swapReplayAdPlaylists` · `findLiveRecording` · `readLiveRecording` · `parseLiveRecording` · `buildLiveRecordingPlaylist` · `playLiveRecording` · `leaveLiveRecording` · `resetPlayerNumbering`
 
 - **Where state goes:** declare it in `declareOptions()` (also serialized) or in the inline blob template literal.
 - **Passing window values in:** assign them after `declareOptions(self)`, e.g. `ReloadPlayerAfterAd = ${ReloadPlayerAfterAd};`.
 - **Failure mode:** hoisting a regex or touching an outer variable from these functions throws `ReferenceError` **only at runtime inside the worker** (v68.5.42 fixed one in video-swap-new's `gqlRequest`).
-- `createStreamInfo()` declares every StreamInfo field up front (83 in vaft, 37 in video-swap-new).
+- `createStreamInfo()` declares every StreamInfo field up front (89 in vaft, 37 in video-swap-new).
 
 ---
 
@@ -136,12 +136,12 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 | Script | `@version` | Internal |
 |---|---|---|
-| vaft | 68.5.62 | 147 |
+| vaft | 68.5.63 | 148 |
 | video-swap-new | 1.106 | 74 |
 | strip | 1.17 | 34 |
 | Brave helper | 1.3.9 | 13 |
 
-*(Versions on `master`, all released in v68.5.62.)*
+*(vaft 68.5.63 is not released yet; the others are in v68.5.62.)*
 
 ### Naming per script
 
@@ -162,7 +162,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 ### Settings
 - `localStorage` keys are `twitchAdSolutions_<name>`, read once at init and injected into the worker.
 - User-facing keys are in README (its table lists only some keys).
-- **vaft-only toggles:** `backupSwapFirst`, `preferLowQualityBackup`, `fastAutoplayFirstTry`, `recoverFromSilentMute`, `disableAdSpoofing` (default `'true'` = spoofing off), `disablePostBreakWedge`, `pageRefreshFallback`, `iosSoftReload` (default on), `alignBackupSequence`, `keepBackupSessions`, `backupTokensSignedOut`, `openBackupEarly` (default off), `liveMarkerBreakEnd`, `untrackedReload`, `unhookedPageReload`, `extraBackupTypes`, `replayDvrPlaylists`, `disableReloadCap`, `driftCorrectionRate` (1.1).
+- **vaft-only toggles:** `backupSwapFirst`, `preferLowQualityBackup`, `fastAutoplayFirstTry`, `recoverFromSilentMute`, `disableAdSpoofing` (default `'true'` = spoofing off), `disablePostBreakWedge`, `pageRefreshFallback`, `iosSoftReload` (default on), `alignBackupSequence`, `keepBackupSessions`, `backupTokensSignedOut`, `openBackupEarly` (default off), `liveRecordingBackup` (default off), `liveMarkerBreakEnd`, `untrackedReload`, `unhookedPageReload`, `extraBackupTypes`, `replayDvrPlaylists`, `disableReloadCap`, `driftCorrectionRate` (1.1).
 - `disableVodAdBlock` (default off = replay ad requests blocked) is read by vaft, video-swap-new and strip.
 - `earlyReloadPollThreshold` defaults to **3** in vaft and **5** in video-swap-new.
 
@@ -212,7 +212,8 @@ These functions are serialized with `.toString()` into the worker blob and **can
 - Early reload fires on prolonged all-stripped freezes (3 polls, or 1 when the recovery cache has <3 segments). The recovery-segment cache is dropped once older than 30 s (`RecoverySegmentsAt`).
 
 **Reload kinds**
-- `early`, `untracked-ads` and `codec-swap` (from the worker) and `worker-recovery` and `player-error` (main thread) request a fresh player and token and bypass the near-live latency check. Other reloads are soft.
+- `early`, `untracked-ads`, `codec-swap` and `live-recording` (from the worker) and `worker-recovery` and `player-error` (main thread) request a fresh player and token and bypass the near-live latency check. Other reloads are soft.
+- `live-recording` is also a pause/play kind. Both clear a pause that Twitch made for an empty buffer (`pauseIntentSource` `inferred`), never one made with input. A hidden page skips its pause/play and defers its reload.
 - Apple touch devices keep the player and only refresh the token. So does a recovery attempt that starts after the tab became hidden mid-recovery (issue 74).
 
 **Hidden pages** (issue 74, confirmed live)
