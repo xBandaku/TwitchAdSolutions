@@ -136,10 +136,10 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 | Script | `@version` | Internal |
 |---|---|---|
-| vaft | 68.5.64 | 149 |
+| vaft | 68.5.65 | 150 |
 | video-swap-new | 1.107 | 75 |
 | strip | 1.19 | 36 |
-| Brave helper | 1.3.10 | 14 |
+| Brave helper | 1.3.11 | 15 |
 
 *(Unreleased versions on this branch. Latest release is v68.5.62.)*
 
@@ -248,7 +248,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 ## Current state (2026-12-26)
 
-**Unreleased** — vaft 68.5.64, video-swap-new 1.107, strip 1.18, Brave helper 1.3.10
+**Unreleased** — vaft 68.5.65, video-swap-new 1.107, strip 1.19, Brave helper 1.3.11
 - Userscript `@namespace` is `https://github.com/xBandaku/TwitchAdSolutions`. Existing fork installs need a one-time reinstall.
 - Duplicate blockers skip whenever `window.twitchAdSolutionsVersion` is already set. Strip no longer overwrites that marker when it aborts. The Brave userscript skips only when `twitchBraveFixRetryVersion` is set, so it can still add GM retry after the uBlock diagnostic helper. The uBlock helper skips if either Brave marker is set and does not claim the retry slot.
 - Cached playlist probes keep active break state on timeout, network errors, 403, 5xx, 429 and invalid 200 bodies, and reset only on 404/410.

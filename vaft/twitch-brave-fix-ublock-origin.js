@@ -20,8 +20,8 @@ twitch-brave-fix.js text/javascript
         if (_clipHost === 'clips.twitch.tv' || /^\/[^/]+\/clip\/[^/]+/.test(_clipPath)) return;
     }
     'use strict';
-    const ourVersion = 14;
-    console.log('[TwitchBraveFix-uBO] v1.3.10 loading');
+    const ourVersion = 15;
+    console.log('[TwitchBraveFix-uBO] v1.3.11 loading');
     // The userscript can add its retry transport after this diagnostic helper loads.
     const activeBraveFixVersion = window.twitchBraveFixVersion ?? window.twitchBraveFixRetryVersion;
     if (typeof activeBraveFixVersion !== 'undefined') {
