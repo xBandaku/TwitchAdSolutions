@@ -521,7 +521,9 @@ function playbackContext(source) {
     }
     if (source.includes('function getPlaybackChannelName(')) {
         vm.runInContext(scriptFunction(source, 'getPlaybackChannelName'), context);
-        vm.runInContext(scriptFunction(source, 'doTwitchPlayerTask'), context);
+        if (source.includes('function doTwitchPlayerTask(')) {
+            vm.runInContext(scriptFunction(source, 'doTwitchPlayerTask'), context);
+        }
     }
     return context;
 }

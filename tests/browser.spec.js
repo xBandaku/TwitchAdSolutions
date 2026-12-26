@@ -97,8 +97,8 @@ for (const name of fs.readdirSync(capturedDirectory).filter(file => file.endsWit
                             self.postMessage({ captured: true, masterStatus: master.status, masterBody,
                                 mediaStatus: media.status, mediaBody: await media.text(),
                                 processed,
-                                resolutions: typeof ActiveStreamInfo !== 'undefined' && ActiveStreamInfo ? ActiveStreamInfo.ResolutionList.length : null,
-                                rewriteRan: typeof ActiveStreamInfo !== 'undefined' && ActiveStreamInfo ? ActiveStreamInfo.ModifiedM3U8 !== null : false });
+                                resolutions: typeof ActiveStreamInfo !== 'undefined' ? ActiveStreamInfo?.ResolutionList?.length ?? null : null,
+                                rewriteRan: typeof ActiveStreamInfo !== 'undefined' && ActiveStreamInfo?.ModifiedM3U8 != null });
                         } catch (error) { self.postMessage({ captured: true, error: error.message }); }
                     })();
                 `;
