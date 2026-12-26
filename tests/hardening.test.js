@@ -282,6 +282,33 @@ test('synthetic resilience: strip rewrites GQL player types by operation name an
     assert.equal(JSON.parse(calls[3][1].body).variables.playerType, 'site');
 });
 
+test('synthetic resilience: strip leaves picture-by-picture and frontpage token requests unchanged', async () => {
+    const calls = [];
+    const window = { fetch: async (...args) => { calls.push(args); return new Response('{}'); } };
+    const { context } = harness('strip/strip.user.js', { window });
+    context.ForceAccessTokenPlayerType = 'site';
+    context.hookFetch();
+    for (const playerType of ['picture-by-picture', 'frontpage']) {
+        await window.fetch('https://gql.twitch.tv/gql', {
+            method: 'POST',
+            body: JSON.stringify({ operationName: 'PlaybackAccessToken', variables: { playerType } })
+        });
+        assert.equal(JSON.parse(calls.at(-1)[1].body).variables.playerType, playerType);
+    }
+    await window.fetch('https://gql.twitch.tv/gql', {
+        method: 'POST',
+        body: JSON.stringify([
+            { operationName: 'PlaybackAccessToken', variables: { playerType: 'picture-by-picture' } },
+            { operationName: 'PlaybackAccessToken_Template', variables: { playerType: 'popout' } },
+            { operationName: 'PlaybackAccessToken', variables: { playerType: 'frontpage' } }
+        ])
+    });
+    const batch = JSON.parse(calls.at(-1)[1].body);
+    assert.equal(batch[0].variables.playerType, 'picture-by-picture');
+    assert.equal(batch[1].variables.playerType, 'site');
+    assert.equal(batch[2].variables.playerType, 'frontpage');
+});
+
 test('synthetic resilience: strip ignores worker messages without a key', () => {
     const source = readScript('strip/strip.user.js');
     assert.match(source, /e\.data\?\.key == 'ReloadPlayer'/);

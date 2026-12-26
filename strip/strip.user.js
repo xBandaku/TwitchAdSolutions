@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (strip) - BAD, DON'T USE THIS
 // @namespace    https://github.com/xBandaku/TwitchAdSolutions
-// @version      1.18
+// @version      1.19
 // @description  Multiple solutions for blocking Twitch ads (strip)
 // @updateURL    https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/strip/strip.user.js
 // @downloadURL  https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/strip/strip.user.js
@@ -13,7 +13,7 @@
 // ==/UserScript==
 (function() {
     'use strict';
-    const ourTwitchAdSolutionsVersion = 35;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 36;// Used to prevent conflicts with outdated versions of the scripts
     if (typeof window.twitchAdSolutionsVersion !== 'undefined') {
         console.log("skipping strip as there's another script active. ourVersion:" + ourTwitchAdSolutionsVersion + " activeVersion:" + window.twitchAdSolutionsVersion);
         return;
@@ -491,7 +491,8 @@
             for (const operation of Array.isArray(parsed) ? parsed : [parsed]) {
                 const playerType = operation?.variables?.playerType;
                 if (typeof operation?.operationName === 'string' && operation.operationName.includes('PlaybackAccessToken')
-                    && playerType && playerType !== ForceAccessTokenPlayerType) {
+                    && playerType && playerType !== ForceAccessTokenPlayerType
+                    && playerType !== 'picture-by-picture' && playerType !== 'frontpage') {
                     replacedPlayerType = playerType;
                     operation.variables.playerType = ForceAccessTokenPlayerType;
                 }

@@ -138,7 +138,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 |---|---|---|
 | vaft | 68.5.64 | 149 |
 | video-swap-new | 1.107 | 75 |
-| strip | 1.18 | 35 |
+| strip | 1.19 | 36 |
 | Brave helper | 1.3.10 | 14 |
 
 *(Unreleased versions on this branch. Latest release is v68.5.62.)*
