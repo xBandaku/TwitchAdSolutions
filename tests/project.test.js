@@ -256,7 +256,7 @@ for (const file of ['video-swap-new/video-swap-new.user.js', 'video-swap-new/vid
         let timer, cleared = false, reading;
         const ready = new Promise(resolve => { reading = resolve; });
         const context = createScriptContext(readScript(file), {
-            AbortController,
+            AbortController, URL,
             setTimeout(callback, delay) { assert.equal(delay, 5000); timer = callback; return 1; },
             clearTimeout() { cleared = true; },
             window: { realFetch: async (url, { signal }) => ({
@@ -364,7 +364,7 @@ for (const script of scripts) {
         assert.ok(text.includes('// ==/UserScript=='));
         assert.match(metadata.get('version'), /^\d+(?:\.\d+)+(?:[a-zA-Z][\w.-]*)?$/);
         assert.equal(metadata.get('run-at'), 'document-start');
-        const httpsOnly = script.file.startsWith('vaft/') || script.file.startsWith('strip/');
+        const httpsOnly = script.file.startsWith('vaft/') || script.file.startsWith('strip/') || script.file === 'video-swap-new/video-swap-new.user.js';
         assert.equal(metadata.get('match'), httpsOnly ? 'https://*.twitch.tv/*' : '*://*.twitch.tv/*');
         if (httpsOnly) assert.equal(metadata.get('inject-into'), 'page');
         assert.equal(metadata.get('namespace'), 'https://github.com/xBandaku/TwitchAdSolutions');
