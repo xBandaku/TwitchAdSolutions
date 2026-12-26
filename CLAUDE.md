@@ -21,7 +21,7 @@
 6. [Evidence rules](#evidence-rules)
 7. [vaft behaviour worth knowing](#vaft-behaviour-worth-knowing)
 8. [Gotchas](#gotchas)
-9. [Current state](#current-state-2026-12-25)
+9. [Current state](#current-state-2026-12-26)
 10. [Keeping docs in sync](#keeping-docs-in-sync)
 11. [Git and PRs](#git-and-prs)
 12. [Agent skills](#agent-skills)
@@ -225,6 +225,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 - Committed backups are renumbered onto the native media sequence (`AlignBackupSequence`), by `#EXT-X-TWITCH-LIVE-SEQUENCE` where both playlists have it. That number is the same for the same segment in every session; program dates shift by up to a second per ad, so they are only the fallback.
 - Ad-laden backup sessions are kept for up to 60 s of ads (`KeepBackupSessions`). A session opened during an ad numbers its segments from near 0, so a reopened active type gets a new offset (`ActiveBackupReopened`, issue 117). Blanked ad segments use up their numbers in the player, so a new backup's first unseen live segment is numbered after them (`LastBlankedSequence`).
 - `OpenBackupEarly` (default off) opens the first backup type (`site`) between breaks and reads its media playlist every 6 s (`readEarlyBackup`, not awaited). A break then tries it before the pinned type. A failed or ended session is dropped and retried after 60 s. Live on 2026-12-24 it stayed clean in 2 of 3 midrolls.
+- `LiveRecordingBackup` (default off) plays the channel's live recording (its archive VOD, H.264 only) when a full search found no clean backup. The lookup starts with the break and is always signed out. The recording's segments continue the native numbering, and `ReturnSequenceOffset` keeps the native playlist above them until the `live-recording` reload that ends the break. `ActiveLiveRecording` is set while it plays, `LiveRecordingFailedBreak` stops retries in a break.
 - An ended backup (`#EXT-X-ENDLIST`) is refused unless no type plays at all; then the stream is over and the player gets it.
 - While every backup type is ad-laden (`AllBackupsAdLaden`), the active type is kept and poll/loading-circle early reloads are skipped.
 - Right after a reload, the backup probe starts at the top of the reordered list (pinned type first). A single-probe pick that still has ads is not pinned.
@@ -245,7 +246,10 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 ---
 
-## Current state (2026-12-25)
+## Current state (2026-12-26)
+
+**v68.5.63 (not released yet)**
+- vaft can play the channel's live recording when no backup is ad-free (`liveRecordingBackup`, default off), adapted from Helli24 68.24.0 to 68.24.2 (now reviewed to 68.24.2). It runs 20-30 s behind live and jumps to live after the ad. Confirmed live on 2026-12-26 in opening ads on three channels in a restricted setup (`embed` only, signed out). Not watched: midrolls, signed-in viewers, HEVC, Picture-in-Picture.
 
 **v68.5.62 (2026-12-25, PRs 118 and 119, issue 117)** — latest release; v68.5.61 was folded into it
 - vaft gives the active backup type a new offset when its session is reopened, because a session opened during an ad numbers its segments from near 0. Synthetic only, from the #117 field logs.

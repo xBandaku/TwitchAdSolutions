@@ -1805,8 +1805,9 @@ twitch-videoad.js text/javascript
         if (last && !gone && Date.now() - last.at < LiveRecordingStaleMs) return { text: last.text, reason: '' };
         return { text: null, reason: outcome.result === 'invalid-response' ? 'its playlist has no segments' : 'its playlist did not load (' + (outcome.result || 'request failed') + ')' };
     }
-    // endMs: when the newest segment ends. Recordings have no dates of their own; #ID3-EQUIV-TDTG, the time Twitch last wrote the
-    // playlist, was within a second of the newest segment's end on 10 of 10 channels (2026-12-26, compared by video timestamps).
+    // endMs: when the newest segment ends. Most recordings have no dates of their own. #ID3-EQUIV-TDTG, the time
+    // Twitch last wrote the playlist, was within a second of the newest segment's end on 10 of 10 channels
+    // (2026-12-26, compared by video timestamps).
     function parseLiveRecording(text) {
         const parsed = { version: '3', targetDuration: '10', segments: [], endMs: NaN, ended: false };
         let tags = [], map = null, elapsed = 0, duration = 0;
