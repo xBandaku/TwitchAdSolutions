@@ -129,6 +129,7 @@ localStorage.removeItem('twitchAdSolutions_hideAdOverlay');        // back to de
 | `keepBackupSessions` | `true` | Reuse a backup session that still has ads for up to 60 s instead of requesting a new preroll on every poll. |
 | `backupTokensSignedOut` | `true` | Request backup tokens as a signed-out viewer so backups do not inherit your account's ad break. Your own stream stays signed in. If signed-out backups are refused or return no usable playlist, vaft switches to signed-in backups for that stream. |
 | `openBackupEarly` | `false` | Experimental. Keep one backup stream open between ad breaks, because streams opened during a break often have ads. Adds a small playlist request every 6 s while you watch. Does not help with an ad that plays when you open a stream. |
+| `liveRecordingBackup` | `false` | Experimental. When every backup has ads, play the recording that Twitch makes of the running stream. Works on channels that save their broadcasts for everyone. The picture runs about 25 seconds behind during the ad, then the player reloads and jumps back to live, so you miss that part. In a hidden tab the jump waits until you are back on the page, and in Picture-in-Picture playback can stay behind live until the next reload. Adds about three small requests at the start of each break. |
 | `extraBackupTypes` | `true` | When every web backup has ads, also try the Android app's stream and the 360p mini player. They use your account's token when you are logged in, and the mini player is then tried first when you open a stream into an ad. |
 | `replayDvrPlaylists` | `true` | Play a replay's plain files when Twitch sends one with ads stitched into the video. |
 | `liveMarkerBreakEnd` | `true` | End a break as soon as Twitch marks the stream live again, instead of waiting 20-30 s for old ad markers to leave the playlist. |
@@ -194,7 +195,7 @@ CI runs the tests on Node 24 (Ubuntu) and Node 22 (Windows) and the browser fixt
 
 ## Credits and license
 
-Fork of [ryanbr/TwitchAdSolutions](https://github.com/ryanbr/TwitchAdSolutions), itself based on [pixeltris/TwitchAdSolutions](https://github.com/pixeltris/TwitchAdSolutions). Thanks to [@ryanbr](https://github.com/ryanbr) for maintaining upstream and for the research and fixes ported here, and to [@Helli24](https://github.com/Helli24) ([Helli24/TwitchAdSolutions](https://github.com/Helli24/TwitchAdSolutions)) for the vaft alignment, recovery and live-marker fixes.
+Fork of [ryanbr/TwitchAdSolutions](https://github.com/ryanbr/TwitchAdSolutions), itself based on [pixeltris/TwitchAdSolutions](https://github.com/pixeltris/TwitchAdSolutions). Thanks to [@ryanbr](https://github.com/ryanbr) for maintaining upstream and for the research and fixes ported here, and to [@Helli24](https://github.com/Helli24) ([Helli24/TwitchAdSolutions](https://github.com/Helli24/TwitchAdSolutions)) for the vaft alignment, recovery and live-marker fixes. The live-recording fallback in vaft is adapted from his code ([#73](https://github.com/Helli24/TwitchAdSolutions/pull/73), [#74](https://github.com/Helli24/TwitchAdSolutions/pull/74), [#75](https://github.com/Helli24/TwitchAdSolutions/pull/75), MIT).
 
 Several vaft recovery steps follow [TTV-AB](https://github.com/GosuDRM/TTV-AB) by GosuDRM ([license](https://github.com/GosuDRM/TTV-AB/blob/HEAD/LICENSE)), most of them by way of ryanbr's version.
 
@@ -210,5 +211,6 @@ These projects gave ideas only. The code here was written separately and none of
 | [scamorza/TwitchAdBlock](https://github.com/scamorza/TwitchAdBlock), [W-A-T-T-E/Twitch-AdBlock](https://github.com/W-A-T-T-E/Twitch-AdBlock) | MIT | Lining up by segment number |
 | [twitch-adswap](https://github.com/wojciechjablonski96/twitch-adswap) | MIT | Warning about Twitch's second web player |
 | [purple-imp](https://github.com/Banobo/purple-imp) | MIT | uBlock Origin files must have no blank lines |
+| [Purple AdBlock](https://github.com/arthurbolsoni/Purple-adblock), [TTV-AB](https://github.com/GosuDRM/TTV-AB) by GosuDRM | Apache-2.0, modified MIT | Playing the live recording when every backup has ads |
 
 Released under the [MIT license](LICENSE). Versioned downloads are on the [releases page](https://github.com/xBandaku/TwitchAdSolutions/releases) and history is in [CHANGELOG.md](CHANGELOG.md).
