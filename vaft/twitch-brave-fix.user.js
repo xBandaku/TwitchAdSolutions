@@ -29,9 +29,8 @@
     'use strict';
     const ourVersion = 14;
     console.log('[TwitchBraveFix] v1.3.10 loading');
-    const activeBraveFixVersion = window.twitchBraveFixVersion ?? window.twitchBraveFixRetryVersion;
-    if (typeof activeBraveFixVersion !== 'undefined') {
-        console.log('[TwitchBraveFix] CONFLICT: skipped — another instance already active (v' + activeBraveFixVersion + ')');
+    if (typeof window.twitchBraveFixRetryVersion !== 'undefined') {
+        console.log('[TwitchBraveFix] CONFLICT: skipped — another instance already active (v' + window.twitchBraveFixRetryVersion + ')');
         return;
     }
 

@@ -319,7 +319,9 @@ for (const file of mainFiles) {
         }) },
         { name: 'network error', respond: async () => { throw new TypeError('fixture network'); } },
         { name: 'HTTP 500', respond: async () => new Response('', { status: 500 }) },
-        { name: 'HTTP 429', respond: async () => new Response('', { status: 429 }) }
+        { name: 'HTTP 429', respond: async () => new Response('', { status: 429 }) },
+        { name: 'HTTP 403', respond: async () => new Response('', { status: 403 }) },
+        { name: 'invalid 200 body', respond: async () => new Response('not a playlist', { status: 200 }) }
     ]) {
         test('synthetic resilience: ' + file + ' keeps break state after a cached-playlist ' + failure.name, { timeout: 6000 }, async () => {
             const timers = [];

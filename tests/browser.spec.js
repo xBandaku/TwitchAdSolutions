@@ -1109,14 +1109,9 @@ for (const userscriptFirst of [false, true]) {
         await boot(page, context, files[0]);
         await page.addScriptTag({ content: readScript(files[1]) });
         await page.addScriptTag({ content: readScript(files[0]) });
-        const result = await page.evaluate(async () => ({
+        expect(await page.evaluate(async () => ({
             body: await (await fetch('https://gql.twitch.tv/gql')).json(), calls: window.__gmCalls.length
-        }));
-        if (userscriptFirst) {
-            expect(result).toEqual({ body: { data: { fixture: true } }, calls: 1 });
-        } else {
-            expect(result).toEqual({ body: { errors: [{ message: 'failed integrity check' }] }, calls: 0 });
-        }
+        }))).toEqual({ body: { data: { fixture: true } }, calls: 1 });
     });
 }
 

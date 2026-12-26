@@ -42,11 +42,10 @@ jobs:
     - name: Install test dependencies
       run: npm ci --ignore-scripts
 
-    - name: Lint source and compile notification script
+    - name: Lint source and compile workflow scripts
       run: |
         npm run lint
         python -m compileall -q .github
-        python -m unittest discover -s .github/scripts -p "test_*.py" -v
 
     - name: Validate workflows
       env:

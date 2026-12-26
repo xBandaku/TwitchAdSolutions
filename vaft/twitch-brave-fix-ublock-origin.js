@@ -22,6 +22,7 @@ twitch-brave-fix.js text/javascript
     'use strict';
     const ourVersion = 14;
     console.log('[TwitchBraveFix-uBO] v1.3.10 loading');
+    // The userscript can add its retry transport after this diagnostic helper loads.
     const activeBraveFixVersion = window.twitchBraveFixVersion ?? window.twitchBraveFixRetryVersion;
     if (typeof activeBraveFixVersion !== 'undefined') {
         console.log('[TwitchBraveFix-uBO] CONFLICT: skipped — another instance already active (v' + activeBraveFixVersion + ')');
@@ -55,7 +56,6 @@ twitch-brave-fix.js text/javascript
     }
     // Only mark the slot once the gate has passed, so a skipped instance can be retried.
     window.twitchBraveFixVersion = ourVersion;
-    window.twitchBraveFixRetryVersion = ourVersion;
     // Hide navigator.brave before Twitch's bundle runs so navigator.brave.isBrave() can't
     // preemptively flag the session. Brave exposes this property even in Strict shields mode,
     // so it's the most reliable Brave detector. The standard isBrave pattern short-circuits
