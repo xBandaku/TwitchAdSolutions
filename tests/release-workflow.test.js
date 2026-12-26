@@ -122,9 +122,22 @@ test('only the publish job can write, and it runs no project code', () => {
     assert.match(publish, /permissions:\n      contents: write\n/);
     assert.match(publish, /if: \$\{\{ inputs\.dry_run == false \}\}/);
     assert.doesNotMatch(publish, /\bnpm\b|\bnpx\b|\bnode\b|\bpython3?\b/, 'publish job must not run project code or dependencies');
-    for (const name of ['build', 'publish', 'announce']) {
+    for (const name of ['build', 'publish']) {
         for (const checkout of job(name).split('actions/checkout@').slice(1)) {
             assert.match(checkout.split('\n    - ')[0], /persist-credentials: false/, name + ' checkout keeps the token');
+        }
+    }
+    assert.doesNotMatch(workflow, /\n  announce:\n/);
+    assert.doesNotMatch(workflow, /DISCORD_WEBHOOK_URL/);
+});
+
+test('every workflow checkout drops persisted credentials', () => {
+    const directory = path.join(__dirname, '..', '.github/workflows');
+    for (const file of fs.readdirSync(directory).filter(name => /\.ya?ml$/.test(name))) {
+        const text = fs.readFileSync(path.join(directory, file), 'utf8');
+        for (const checkout of text.split('actions/checkout@').slice(1)) {
+            const step = checkout.split(/\n {2,}- /)[0];
+            assert.match(step, /persist-credentials: false/, file + ' checkout keeps the token');
         }
     }
 });

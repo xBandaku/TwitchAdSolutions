@@ -20,11 +20,11 @@ twitch-brave-fix.js text/javascript
         if (_clipHost === 'clips.twitch.tv' || /^\/[^/]+\/clip\/[^/]+/.test(_clipPath)) return;
     }
     'use strict';
-    const ourVersion = 13;
-    console.log('[TwitchBraveFix-uBO] v1.3.9 loading');
-    // The userscript can add its retry transport after this diagnostic helper loads.
-    if (typeof window.twitchBraveFixVersion !== 'undefined' && window.twitchBraveFixVersion >= ourVersion) {
-        console.log('[TwitchBraveFix-uBO] CONFLICT: skipped — another instance already active (v' + window.twitchBraveFixVersion + ')');
+    const ourVersion = 14;
+    console.log('[TwitchBraveFix-uBO] v1.3.10 loading');
+    const activeBraveFixVersion = window.twitchBraveFixVersion ?? window.twitchBraveFixRetryVersion;
+    if (typeof activeBraveFixVersion !== 'undefined') {
+        console.log('[TwitchBraveFix-uBO] CONFLICT: skipped — another instance already active (v' + activeBraveFixVersion + ')');
         return;
     }
     // Brave-only gate. The spoofs below are meaningless on other engines, but the fetch hook still
@@ -55,6 +55,7 @@ twitch-brave-fix.js text/javascript
     }
     // Only mark the slot once the gate has passed, so a skipped instance can be retried.
     window.twitchBraveFixVersion = ourVersion;
+    window.twitchBraveFixRetryVersion = ourVersion;
     // Hide navigator.brave before Twitch's bundle runs so navigator.brave.isBrave() can't
     // preemptively flag the session. Brave exposes this property even in Strict shields mode,
     // so it's the most reliable Brave detector. The standard isBrave pattern short-circuits

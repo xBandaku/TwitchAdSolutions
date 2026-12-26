@@ -64,7 +64,7 @@
 
 | Path | Purpose |
 |---|---|
-| `.github/workflows/` | `validate.yml` (CI), `release.yml` (manual), `codeql.yml`, `discord-notifications.yml` |
+| `.github/workflows/` | `validate.yml` (CI), `release.yml` (manual), `codeql.yml` |
 | `.github/scripts/` | `discord_notify.py` (+ unittest), `lint-workflows.sh` (actionlint) |
 | `CHANGELOG.md` | `## Unreleased`, then `## vX.Y.Z (date)`. Release notes come from here. |
 | `README.md` · `issues.md` · `DEBUG.md` · `full-list.md` · `REQUIREMENTS.md` | User docs, troubleshooting, setup |
@@ -136,12 +136,12 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 | Script | `@version` | Internal |
 |---|---|---|
-| vaft | 68.5.62 | 147 |
-| video-swap-new | 1.106 | 74 |
-| strip | 1.17 | 34 |
-| Brave helper | 1.3.9 | 13 |
+| vaft | 68.5.63 | 148 |
+| video-swap-new | 1.107 | 75 |
+| strip | 1.18 | 35 |
+| Brave helper | 1.3.10 | 14 |
 
-*(Versions on `master`, all released in v68.5.62.)*
+*(Unreleased versions on this branch. Latest release is v68.5.62.)*
 
 ### Naming per script
 
@@ -237,14 +237,20 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 - 🔗 **Synced pairs:** editing one file of a pair without the other fails `npm test`. Adding or removing a shipped script means updating `tests/scripts.js` (lint, packaging and sync tests all read it).
 - 🐍 **Python:** `npm test` fails on hosts that only have the Windows Store `python` alias, because `tests/release-workflow.test.js` runs `python`.
-- 🚀 **Release:** `workflow_dispatch` on `release.yml`, with `dry_run` defaulting to true. Jobs: `build` (read-only, runs all checks) → `publish` (write, skipped on dry run) → `announce`. Actions are pinned to commit SHAs. It reads the version from `vaft/vaft.user.js` (`x.y.z` only) and the notes from the matching or `Unreleased` CHANGELOG section.
+- 🚀 **Release:** `workflow_dispatch` on `release.yml`, with `dry_run` defaulting to true. Jobs: `build` (read-only, runs all checks) → `publish` (write, skipped on dry run). Actions are pinned to commit SHAs. It reads the version from `vaft/vaft.user.js` (`x.y.z` only) and the notes from the matching or `Unreleased` CHANGELOG section.
 - 🧪 **CI browsers:** `install-browsers.sh` installs apt deps every run (can't be cached cleanly) and only the Chromium headless shell. validate.yml caches `~/.cache/ms-playwright` per browser on the lockfile hash; release.yml deliberately uses no cache. Install steps have a 15-minute step timeout. The script adds `archive.ubuntu.com` when a runner image has no Ubuntu apt source (seen on AWS-hosted ubuntu-26.04), and runs `install-deps` under `sudo timeout` so a stalled apt-get is actually killed before the retry.
 - 👻 **Hidden pages:** Playwright can't test them (it reports pages as visible). Use `live:background`, which drives Chrome over CDP. Chrome counts a fully covered window as hidden and opens automatic PiP when a playing tab is hidden; `--no-auto-pip` is best effort.
 - 🧨 **Mixed sources:** Twitch's player reacts badly to mixed m3u8 sources (freezes, repeats, desync). Many recovery paths exist only to undo that. **Change timing constants with care.**
 
 ---
 
-## Current state (2026-12-25)
+## Current state (2026-12-26)
+
+**Unreleased** — vaft 68.5.63, video-swap-new 1.107, strip 1.18, Brave helper 1.3.10
+- Userscript `@namespace` is `https://github.com/xBandaku/TwitchAdSolutions`. Existing fork installs need a one-time reinstall.
+- Duplicate blockers skip whenever `window.twitchAdSolutionsVersion` is already set. Strip no longer overwrites that marker when it aborts. The Brave helper pair shares one bidirectional guard.
+- Cached playlist probes keep active break state on timeout, network errors, 5xx and 429, and reset only on 404/410.
+- PR CI runs Chromium, Firefox and WebKit. Workflow checkouts set `persist-credentials: false`. The disabled Discord workflow and release announce job are removed.
 
 **v68.5.62 (2026-12-25, PRs 118 and 119, issue 117)** — latest release; v68.5.61 was folded into it
 - vaft gives the active backup type a new offset when its session is reopened, because a session opened during an ad numbers its segments from near 0. Synthetic only, from the #117 field logs.
@@ -320,7 +326,7 @@ Older versions are in `CHANGELOG.md`.
   |---|---|
   | Tests | Node 24 on Ubuntu (also builds the package), Node 22 on Windows |
   | Lint | Source lint, workflow lint |
-  | Browser fixtures | Chromium only on PRs; Firefox and WebKit on master pushes and in release.yml |
+  | Browser fixtures | Chromium, Firefox and WebKit on PRs, master pushes and in release.yml |
 
   Markdown-only PRs skip everything except source lint. The single required status check is **`Checks passed`**, which fails if any job failed.
 - **One version per script**, with matching userscript and uBlock formats where both exist. No separate beta or testing scripts.

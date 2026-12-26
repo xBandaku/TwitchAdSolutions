@@ -44,6 +44,8 @@ A third script, [strip](https://raw.githubusercontent.com/xBandaku/TwitchAdSolut
 2. Open the vaft **Install** link above and confirm. If the browser downloads the file instead, import it from the manager's dashboard.
 3. Reload Twitch.
 
+If you already installed a userscript from this fork, remove it and install it again. The scripts now use the namespace `https://github.com/xBandaku/TwitchAdSolutions`, so the manager treats them as a different script from the earlier install.
+
 > [!TIP]
 > On Chrome with a Manifest V3 manager such as Tampermonkey, turn on **Allow user scripts** in the extension's details page first ([more](issues.md)).
 
@@ -176,7 +178,7 @@ npm run test:browser   # offline Twitch fixtures in Chromium, Firefox and WebKit
 npm run test:package   # builds release-artifact/ with SHA256SUMS
 ```
 
-CI runs the tests on Node 24 (Ubuntu) and Node 22 (Windows) and the browser fixtures in Chromium. Firefox and WebKit run after a merge to master and again before each release. PRs that only touch Markdown run source lint only.
+CI runs the tests on Node 24 (Ubuntu) and Node 22 (Windows) and the browser fixtures in Chromium, Firefox and WebKit on pull requests, master and releases. PRs that only touch Markdown run source lint only.
 
 <details>
 <summary>Live testing</summary>
