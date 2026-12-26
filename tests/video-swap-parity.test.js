@@ -80,6 +80,34 @@ for (const file of files) {
         assert.equal(stream.CleanPlaylistCount, 0);
     });
 
+    test('synthetic resilience: ' + file + ' expires recovery segments before the thin-cache reload check', () => {
+        const { context, messages } = harness(file);
+        const stream = context.createStreamInfo('fixture', '');
+        context.StreamInfos.fixture = stream;
+        context.ActiveStreamInfo = stream;
+        stream.RecoverySegments = [
+            { extinf: '#EXTINF:2.000,live', url: 'https://fixture.invalid/cached-1.ts' },
+            { extinf: '#EXTINF:2.000,live', url: 'https://fixture.invalid/cached-2.ts' },
+            { extinf: '#EXTINF:2.000,live', url: 'https://fixture.invalid/cached-3.ts' }
+        ];
+        stream.RecoverySegmentsAt = Date.now() - 30001;
+        context.EarlyReloadPollThreshold = 5;
+        context.stripAdSegments(ads, false, stream);
+        assert.equal(stream.RecoverySegments.length, 0);
+        assert.equal(stream.EarlyReloadTriggered, true);
+        assert.equal(messages.some(message => message.key === 'UboReloadPlayer' && message.kind === 'early'), true);
+    });
+
+    test('synthetic resilience: ' + file + ' keeps a channel session watermark after switching away and back', () => {
+        const { context } = harness(file);
+        const latestByChannel = Object.create(null);
+        assert.equal(context.acceptStreamSession({ sessionId: 1, channelName: 'alpha' }, latestByChannel), true);
+        assert.equal(context.acceptStreamSession({ sessionId: 2, channelName: 'beta' }, latestByChannel), true);
+        assert.equal(context.acceptStreamSession({ sessionId: 1, channelName: 'alpha' }, latestByChannel), true);
+        assert.equal(context.acceptStreamSession({ sessionId: 1, channelName: 'beta' }, latestByChannel), false);
+        assert.equal(context.acceptStreamSession({ key: 'TASDiagnostic' }, latestByChannel), true);
+    });
+
     test('synthetic resilience: ' + file + ' does not replay recovery segments older than 30s', () => {
         const { context } = harness(file);
         const stream = context.createStreamInfo('fixture', '');

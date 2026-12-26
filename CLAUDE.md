@@ -137,7 +137,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 | Script | `@version` | Internal |
 |---|---|---|
 | vaft | 68.5.65 | 150 |
-| video-swap-new | 1.108 | 76 |
+| video-swap-new | 1.109 | 77 |
 | strip | 1.19 | 36 |
 | Brave helper | 1.3.11 | 15 |
 
@@ -248,7 +248,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 ## Current state (2026-12-26)
 
-**Unreleased** — vaft 68.5.65, video-swap-new 1.108, strip 1.19, Brave helper 1.3.11
+**Unreleased** — vaft 68.5.65, video-swap-new 1.109, strip 1.19, Brave helper 1.3.11
 - Userscript `@namespace` is `https://github.com/xBandaku/TwitchAdSolutions`. Existing fork installs need a one-time reinstall.
 - Duplicate blockers skip whenever `window.twitchAdSolutionsVersion` is already set. Strip no longer overwrites that marker when it aborts. The Brave userscript skips only when `twitchBraveFixRetryVersion` is set, so it can still add GM retry after the uBlock diagnostic helper. The uBlock helper skips if either Brave marker is set and does not claim the retry slot.
 - Cached playlist probes keep active break state on timeout, network errors, 403, 5xx, 429 and invalid 200 bodies, and reset only on 404/410.
@@ -258,8 +258,8 @@ These functions are serialized with `.toString()` into the worker blob and **can
 **v68.5.63 (not released yet)**
 - vaft can play the channel's live recording when no backup is ad-free (`liveRecordingBackup`, default off), adapted from Helli24 68.24.0 to 68.24.2 (now reviewed to 68.24.2). It runs 20-30 s behind live and jumps to live after the ad. Confirmed live on 2026-12-26 in opening ads on three channels in a restricted setup (`embed` only, signed out). Not watched: midrolls, signed-in viewers, HEVC, Picture-in-Picture.
 
-**video-swap-new 1.108 (not released yet)**
-- Ports vaft's active-worker and channel/session checks, serialized playlist processing, 30s recovery-cache TTL, leftover-marker and live-marker end checks, AV1 master merge, exact backup URL lookup, advancing-only clean-poll counting, player `<video>` targeting, GQL relay allowlist and DOM banner construction. Synthetic only.
+**video-swap-new 1.109 (not released yet)**
+- Ports vaft's active-worker and channel/session checks, serialized playlist processing, 30s recovery-cache TTL, leftover-marker and live-marker end checks, AV1 master merge, exact backup URL lookup, advancing-only clean-poll counting, player `<video>` targeting, GQL relay allowlist and DOM banner construction. Expired recovery segments are cleared before the thin-cache reload check, and session watermarks are kept per channel. Synthetic only.
 
 **v68.5.62 (2026-12-25, PRs 118 and 119, issue 117)** — latest release; v68.5.61 was folded into it
 - vaft gives the active backup type a new offset when its session is reopened, because a session opened during an ad numbers its segments from near 0. Synthetic only, from the #117 field logs.

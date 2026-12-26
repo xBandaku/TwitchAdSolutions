@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (video-swap-new)
 // @namespace    https://github.com/xBandaku/TwitchAdSolutions
-// @version      1.108
+// @version      1.109
 // @updateURL    https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/video-swap-new/video-swap-new.user.js
 // @downloadURL  https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/video-swap-new/video-swap-new.user.js
 // @description  Multiple solutions for blocking Twitch ads (video-swap-new)
@@ -48,7 +48,7 @@
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 76;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 77;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'userscript';
     console.log('[AD DEBUG] TwitchAdSolutions video-swap-new v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined') {
@@ -411,13 +411,12 @@
                 twitchWorkers.length = 0;
                 twitchWorkers.push(this);
                 hookWindowWorker.workers.set(this, 'intercepted');
-                let latestStreamSession = 0;
+                const latestStreamSessionByChannel = Object.create(null);
                 this.addEventListener('message', (e) => {
                     if (!e.data?.key) return;
                     if (acceptTASWorkerReady(this, e.data)) return;
                     if (!isCurrentStreamMessage(this, e.data)) return;
-                    if (e.data.sessionId && e.data.sessionId < latestStreamSession) return;
-                    if (e.data.sessionId) latestStreamSession = e.data.sessionId;
+                    if (!acceptStreamSession(e.data, latestStreamSessionByChannel)) return;
                     if (e.data.key === 'TASDiagnostic' && twitchWorkers.includes(this)) recordTASDiagnostic(e.data);
                     if (e.data.key == 'UboUpdateAdBanner') {
                         updateAdblockBanner(e.data);
@@ -484,6 +483,14 @@
         if (!twitchWorkers.includes(worker)) return false;
         if (!message?.channelName) return true;
         return getPlaybackChannelName() === message.channelName.toLowerCase();
+    }
+    function acceptStreamSession(message, latestByChannel) {
+        if (!message?.sessionId) return true;
+        const channel = message.channelName || '';
+        const latest = latestByChannel[channel] || 0;
+        if (message.sessionId < latest) return false;
+        latestByChannel[channel] = message.sessionId;
+        return true;
     }
     function getWasmWorkerJs(twitchBlobUrl) {
         if (!getWasmWorkerJs.cache) {
@@ -1006,6 +1013,13 @@
         // cache if the snapshot is stale or missing.
         if (hasStrippedAdSegments && liveSegments.length === 0) {
             streamInfo.ConsecutiveAllStrippedPolls = (streamInfo.ConsecutiveAllStrippedPolls || 0) + 1;
+            const RecoveryCacheMaxAgeMs = 30000;
+            const recoveryAgeMs = Date.now() - (streamInfo.RecoverySegmentsAt || 0);
+            if (streamInfo.RecoverySegments && streamInfo.RecoverySegments.length > 0 && recoveryAgeMs > RecoveryCacheMaxAgeMs) {
+                console.log('[AD DEBUG] Recovery segments are ' + Math.round(recoveryAgeMs / 1000) + 's old — not replaying them (segments that old no longer load)');
+                streamInfo.RecoverySegments = [];
+                streamInfo.RecoveryStartSeq = undefined;
+            }
             // Early reload: if recovery cache is thin (<3 segments), fire on first poll;
             // otherwise wait for EarlyReloadPollThreshold polls (~10s).
             const recoveryThin = (streamInfo.RecoverySegments?.length || 0) < 3;
@@ -1026,13 +1040,6 @@
                 console.log('[AD DEBUG] All segments stripped — reusing last clean native playlist (' + snapshotAge + 'ms old)');
                 streamInfo.IsStrippingAdSegments = hasStrippedAdSegments;
                 return streamInfo.LastCleanNativeM3U8;
-            }
-            const RecoveryCacheMaxAgeMs = 30000;
-            const recoveryAgeMs = Date.now() - (streamInfo.RecoverySegmentsAt || 0);
-            if (streamInfo.RecoverySegments && streamInfo.RecoverySegments.length > 0 && recoveryAgeMs > RecoveryCacheMaxAgeMs) {
-                console.log('[AD DEBUG] Recovery segments are ' + Math.round(recoveryAgeMs / 1000) + 's old — not replaying them (segments that old no longer load)');
-                streamInfo.RecoverySegments = [];
-                streamInfo.RecoveryStartSeq = undefined;
             }
             // Fallback: per-segment recovery cache (existing behavior)
             if (streamInfo.RecoverySegments && streamInfo.RecoverySegments.length > 0) {
@@ -2063,7 +2070,7 @@
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'video-swap-new', version: '1.108',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'video-swap-new', version: '1.109',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -2561,7 +2568,7 @@
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('video-swap-new', '1.108');
+        initializeTASControls('video-swap-new', '1.109');
         if (document.getElementById('seventv-extension')) {
             console.log('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }
