@@ -1202,6 +1202,30 @@ for (const file of scripts.filter(script => /^(vaft\/vaft|video-swap-new\/)/.tes
         for (const field of recoveryFields) await expect(field).toBeChecked();
     });
 
+    if (file.startsWith('vaft/')) test('synthetic resilience: the live recording is off until it is switched on in ' + file, async ({ page, context }) => {
+        await boot(page, context, file);
+        const dialog = page.getByRole('dialog', { name: 'Ad blocker settings' });
+        const field = dialog.getByRole('checkbox', { name: 'Play the live recording when every backup has ads', exact: true });
+        const open = async () => {
+            await page.getByRole('button', { name: 'Ad blocker settings', exact: true }).click();
+            await dialog.getByText('Advanced recovery settings', { exact: true }).click();
+        };
+        const active = () => page.evaluate(() => [window.LiveRecordingBackup, localStorage.getItem('twitchAdSolutions_liveRecordingBackup')]);
+        expect(await active()).toEqual([false, null]);
+        await open();
+        await expect(field).not.toBeChecked();
+        await field.check();
+        await dialog.getByRole('button', { name: 'Save settings' }).click();
+        await page.reload();
+        expect(await active()).toEqual([true, 'true']);
+        await open();
+        await expect(field).toBeChecked();
+        await dialog.getByRole('button', { name: 'Reset these settings' }).click();
+        await expect(field).not.toBeChecked();
+        await page.reload();
+        expect((await active())[0]).toBe(false);
+    });
+
     test('synthetic resilience: settings button moves, hides and reopens with the keyboard in ' + file, async ({ page, context }) => {
         await boot(page, context, file);
         const trigger = page.getByRole('button', { name: 'Ad blocker settings', exact: true });
