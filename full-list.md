@@ -44,9 +44,9 @@
 | Name | Links | How it works |
 |---|---|---|
 | **Twitch mute ads and optionally hide them** | [greasyfork](https://greasyfork.org/en/scripts/371186-twitch-mute-ads-and-optionally-hide-them/code) | Mute ads and optionally hide them (tweak the settings at the top of the script). |
-| ⭐ **`vaft`** | [userscript](https://github.com/xBandaku/TwitchAdSolutions/raw/master/vaft/vaft.user.js) | Attempts to get a clean stream as fast as it can. If it fails, it removes ad segments (no playback until ad-free stream is found). |
-| **`video-swap-new`** | [userscript](https://github.com/xBandaku/TwitchAdSolutions/raw/master/video-swap-new/video-swap-new.user.js) | Attempts to get a clean stream (low resolution). If it fails, it removes ad segments (no playback until ad-free stream is found). Not recommended, `vaft` is a better script. |
-| **`strip`** | [userscript](https://github.com/xBandaku/TwitchAdSolutions/raw/master/strip/strip.user.js) | Strips ad segments (no playback until ad-free stream is found). Not recommended, `vaft` is a better script. |
+| ⭐ **`vaft`** | [userscript](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/vaft.user.js) | Attempts to get a clean stream as fast as it can. If it fails, it removes ad segments (no playback until ad-free stream is found). |
+| **`video-swap-new`** | [userscript](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/video-swap-new/video-swap-new.user.js) | Attempts to get a clean stream (low resolution). If it fails, it removes ad segments (no playback until ad-free stream is found). Not recommended, `vaft` is a better script. |
+| **`strip`** | [userscript](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/strip/strip.user.js) | Strips ad segments (no playback until ad-free stream is found). Not recommended, `vaft` is a better script. |
 
 ---
 

@@ -3,8 +3,8 @@
 // @namespace    https://github.com/xBandaku/TwitchAdSolutions
 // @version      1.18
 // @description  Multiple solutions for blocking Twitch ads (strip)
-// @updateURL    https://github.com/xBandaku/TwitchAdSolutions/raw/master/strip/strip.user.js
-// @downloadURL  https://github.com/xBandaku/TwitchAdSolutions/raw/master/strip/strip.user.js
+// @updateURL    https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/strip/strip.user.js
+// @downloadURL  https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/strip/strip.user.js
 // @author       pixeltris (original), ryanbr (fork)
 // @match        *://*.twitch.tv/*
 // @run-at       document-start

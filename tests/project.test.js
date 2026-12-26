@@ -369,15 +369,14 @@ for (const script of scripts) {
         for (const key of ['updateURL', 'downloadURL']) {
             const url = new URL(metadata.get(key));
             assert.equal(url.protocol, 'https:');
-            assert.ok(['github.com', 'raw.githubusercontent.com'].includes(url.hostname));
-            assert.ok(url.pathname.startsWith('/xBandaku/TwitchAdSolutions/'));
+            assert.equal(url.hostname, 'raw.githubusercontent.com');
             assert.ok(
-                url.pathname.startsWith('/xBandaku/TwitchAdSolutions/raw/master/')
-                    || url.pathname.startsWith('/xBandaku/TwitchAdSolutions/master/'),
+                url.pathname.startsWith('/xBandaku/TwitchAdSolutions/master/'),
                 key + ' must track the master branch'
             );
             const expectedPath = '/' + script.file;
             assert.ok(url.pathname.endsWith(expectedPath));
+            assert.equal(metadata.get(key), 'https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master' + expectedPath);
         }
     });
     if (script.worker) {

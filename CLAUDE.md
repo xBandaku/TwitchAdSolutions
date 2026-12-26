@@ -32,7 +32,7 @@
 
 | Area | Details |
 |---|---|
-| **Shipped code** | Plain browser JavaScript (ES2022). No build step, no bundler. Each script ships exactly as committed; install/update URLs point at `raw/master`. |
+| **Shipped code** | Plain browser JavaScript (ES2022). No build step, no bundler. Each script ships exactly as committed; install/update URLs point at `raw.githubusercontent.com/.../master`. |
 | **Dev tooling only** | Node 22/24, npm, ESLint 10 (+ `eslint-suppressions.json` baseline), Playwright 1.66 (Chromium/Firefox/WebKit), acorn (AST checks), Python 3 (Discord notify script + the release-archive test in `npm test`). |
 
 ---
@@ -298,7 +298,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 Older versions are in `CHANGELOG.md`.
 
 **Decisions**
-- ✅ Keep `@updateURL` / `@downloadURL` and README install links on `raw/master`, not release asset links.
+- ✅ Keep `@updateURL` / `@downloadURL` and README install links on `raw.githubusercontent.com/.../master`, not release asset links.
 - ✅ The "Violentmonkey test" copy (`vaft/vaft-violentmonkey.user.js`) was removed with its test-harness entries; Violentmonkey users install `vaft/vaft.user.js`.
 - 💭 Suggested, not done: branch protection "include administrators" (owner's setting).
 
