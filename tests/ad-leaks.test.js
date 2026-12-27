@@ -404,8 +404,52 @@ for (const file of mainFiles) {
             assert.notEqual(node.style.display, 'none');
             assert.equal(node.dataset.tasAdSlotHidden, undefined);
         }
-        assert.equal(slot.style.display, 'none');
-        assert.equal(slot.dataset.tasAdSlotHidden, '1');
+        assert.notEqual(slot.style.display, 'none');
+        assert.equal(slot.dataset.tasAdSlotHidden, undefined);
+        assert.equal(feedback.dataset.tasAdSlotHidden, '1');
+        assert.equal(feedback.style.display, 'none');
+    });
+
+    test('synthetic resilience: ' + file + ' keeps a directory grid visible around a nested button', () => {
+        const { document, element, body } = makeDom();
+        const root = element('div', { id: 'root' });
+        const appShell = element('div', { className: 'app-shell' });
+        const nav = element('nav');
+        const main = element('main');
+        const scroller = element('div', { className: 'root-scrollable' });
+        const grid = element('div', { className: 'directory-grid' });
+        grid.style.display = 'grid';
+        const sibling = element('div', { className: 'browse-card' });
+        sibling.style.display = 'block';
+        const card = element('div', { className: 'browse-card' });
+        card.style.display = 'block';
+        const inner = element('div', { className: 'card-body' });
+        const deeper = element('div', { className: 'card-actions' });
+        const feedback = element('button', { attributes: { 'aria-label': 'Leave feedback for this Ad' } });
+        deeper.appendChild(feedback);
+        inner.appendChild(deeper);
+        card.appendChild(inner);
+        grid.appendChild(sibling);
+        grid.appendChild(card);
+        scroller.appendChild(grid);
+        main.appendChild(scroller);
+        appShell.appendChild(nav);
+        appShell.appendChild(main);
+        root.appendChild(appShell);
+        body.appendChild(root);
+        const bindings = file.startsWith('vaft/')
+            ? { document, cachedPlayerRootDiv: null, loggedSdaHide: false, playerBufferState: { inAdBreak: false }, isActivelyStrippingAds: false }
+            : { document };
+        const { context } = harness(file, bindings);
+        context.hideTwitchAdOverlays();
+        for (const node of [root, appShell, nav, main, scroller, grid, sibling, card, inner, deeper]) {
+            assert.notEqual(node.style.display, 'none');
+            assert.equal(node.dataset.tasAdSlotHidden, undefined);
+        }
+        assert.equal(grid.style.display, 'grid');
+        assert.equal(sibling.style.display, 'block');
+        assert.equal(feedback.dataset.tasAdSlotHidden, '1');
+        assert.equal(feedback.style.display, 'none');
     });
 
     test('synthetic resilience: ' + file + ' keeps the browse column visible after channel navigation', () => {

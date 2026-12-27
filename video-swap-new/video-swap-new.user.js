@@ -1862,6 +1862,17 @@
             if (String(el.getAttribute?.('data-a-target') || '').includes('ad-slot')) return true;
             return el.id === 'directory-banner' || el.id === 'directory-rectangle';
         };
+        const wrapsHiddenAdVideo = el => {
+            if (!el) return false;
+            try { if (el.querySelector?.('[data-tas-ad-hidden]')) return true; } catch {}
+            const stack = Array.from(el.children || []);
+            while (stack.length) {
+                const node = stack.pop();
+                if (node?.dataset?.tasAdHidden) return true;
+                if (node?.children?.length) stack.push(...node.children);
+            }
+            return false;
+        };
         const climbSafeContainer = start => {
             let node = start;
             if (isExplicitAdContainer(node)) return node;
@@ -1999,7 +2010,8 @@
         for (let i = 0; i < feedbackButtons.length; i++) {
             const button = feedbackButtons[i];
             const slot = climbSafeContainer(button);
-            const hidden = hideTracked(slot, hiddenSlots, 'tasAdSlotHidden')
+            const hideSlot = slot === button || isExplicitAdContainer(slot) || wrapsHiddenAdVideo(slot);
+            const hidden = (hideSlot && hideTracked(slot, hiddenSlots, 'tasAdSlotHidden'))
                 || (slot !== button && hideTracked(button, hiddenSlots, 'tasAdSlotHidden'));
             if (hidden) liveSlots.push(slot.dataset.tasAdSlotHidden ? slot : button);
         }
