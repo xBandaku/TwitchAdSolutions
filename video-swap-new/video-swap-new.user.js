@@ -1196,7 +1196,13 @@
                         const slowPathReady = streamInfo.PendingAdEndAt > 0 && elapsedSinceCandidate >= adEndMaxWaitMs && streamInfo.HasAdvancedCleanPlaylist;
                         // An all-ad preroll has MEDIA-SEQUENCE 0 and no ,live segments. Treating that as a
                         // dead backup reloads into a fresh preroll and holds the later end-of-break reload.
-                        const stillAllAdPreroll = neverCachedClean && !nativeHasLiveSegments;
+                        // An ended native playlist can also lack ,live segments, so keep the guard only
+                        // while there is preroll or ad evidence and the native playlist has not ended.
+                        const nativeEnded = streamM3u8.includes('#EXT-X-ENDLIST');
+                        const prerollEvidence = hasAdTags(textStr) || hasAdTags(streamM3u8)
+                            || textStr.includes('PREROLL') || streamM3u8.includes('PREROLL')
+                            || /^#EXT-X-MEDIA-SEQUENCE:0$/m.test(textStr) || /^#EXT-X-MEDIA-SEQUENCE:0$/m.test(streamM3u8);
+                        const stillAllAdPreroll = neverCachedClean && !nativeHasLiveSegments && !nativeEnded && prerollEvidence;
                         if (!stillAllAdPreroll && (streamInfo.CleanPlaylistCount >= 2 || !hasLiveSegments || slowPathReady)) {
                             if (slowPathReady && streamInfo.CleanPlaylistCount < 2) {
                                 console.log('[AD DEBUG] Slow-path ad-end escalation — ' + (streamInfo.AdEndBounceCount || 0) + ' marker bounces, ' + (elapsedSinceCandidate / 1000).toFixed(1) + 's since first clean poll');
