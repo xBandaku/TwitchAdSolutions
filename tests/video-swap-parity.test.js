@@ -17,7 +17,8 @@ function harness(file, bindings = {}) {
     const messages = [];
     const context = createScriptContext(readScript(file), {
         console: { log() {}, error() {} }, URL, Request, Response, Headers, AbortController, DOMException,
-        setTimeout, clearTimeout, postMessage: message => messages.push(message), ...bindings
+        setTimeout, clearTimeout, fetch: async () => new Response(''),
+        postMessage: message => messages.push(message), ...bindings
     });
     return { context, messages };
 }
@@ -186,6 +187,75 @@ for (const file of files) {
         await context.processM3U8(backupUrl, clean(201), advancedFetch);
         assert.equal(stream.BackupEncodings, null);
         assert.equal(messages.some(message => message.key === 'UboReloadPlayer'), true);
+    });
+
+    test('synthetic resilience: ' + file + ' skips the no-live-segments reload during an all-ad preroll', async () => {
+        const logs = [];
+        const { context, messages } = harness(file, { console: { log: line => logs.push(String(line)), error() {} } });
+        const stream = register(context, {
+            BackupEncodings: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1280x720\n' + backupUrl + '\n',
+            BackupVariantUrls: new Set([backupUrl])
+        });
+        context.StreamInfosByUrl[backupUrl] = stream;
+        stream.Urls.set(backupUrl, { Resolution: '1280x720', FrameRate: 30, Codecs: 'avc1.4d4028', Url: backupUrl });
+        const prerollAds = '#EXTM3U\n#EXT-X-DATERANGE:CLASS="twitch-stitched-ad",TYPE="PREROLL"\n#EXT-X-MEDIA-SEQUENCE:0\n'
+            + '#EXTINF:2.000,ad\nhttps://fixture.invalid/preroll-ad-0.ts\n';
+        const prerollNoLive = sequence => '#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:' + sequence + '\n'
+            + '#EXTINF:2.000,ad\nhttps://fixture.invalid/preroll-ad-' + sequence + '.ts\n';
+        for (const type of context.OPT_BACKUP_PLAYER_TYPES) stream.BackupEncodingsStatus.set(type, type === 'embed' ? 1 : 0);
+        stream.BackupSearchStartedAt = Date.now();
+        context.getAccessToken = async () => { throw new Error('Unexpected backup search'); };
+        await context.processM3U8(backupUrl, prerollAds, async () => new Response(prerollAds));
+        assert.equal(stream.LastCleanNativeM3U8, null);
+        assert.equal(stream.BackupEncodings !== null, true);
+        assert.equal(messages.some(message => message.key === 'UboReloadPlayer'), false);
+        await context.processM3U8(backupUrl, prerollAds, async () => new Response(prerollNoLive(0)));
+        await context.processM3U8(backupUrl, prerollAds, async () => new Response(prerollNoLive(1)));
+        assert.equal(logs.some(line => line.includes('Backup stream has no live segments')), false,
+            'Backup stream has no live segments reload fired during an all-ad preroll');
+        assert.equal(stream.BackupEncodings !== null, true);
+        assert.equal(messages.some(message => message.key === 'UboReloadPlayer'), false);
+    });
+
+    test('synthetic resilience: ' + file + ' still forces a reload when a midroll backup has no live segments', async () => {
+        const logs = [];
+        const { context, messages } = harness(file, { console: { log: line => logs.push(String(line)), error() {} } });
+        const stream = register(context);
+        await context.processM3U8(nativeUrl, clean(99), async () => { throw new Error('Unexpected backup fetch'); });
+        assert.ok(stream.LastCleanNativeM3U8);
+        stream.BackupEncodings = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1280x720\n' + backupUrl + '\n';
+        stream.BackupVariantUrls = new Set([backupUrl]);
+        stream.Urls.set(backupUrl, { Resolution: '1280x720', FrameRate: 30, Codecs: 'avc1.4d4028', Url: backupUrl });
+        context.StreamInfosByUrl[backupUrl] = stream;
+        const staleBackup = '#EXTM3U\n#EXT-X-DATERANGE:CLASS="twitch-stitched-ad",TYPE="MIDROLL"\n#EXT-X-MEDIA-SEQUENCE:0\n'
+            + '#EXTINF:2.000,ad\nhttps://fixture.invalid/stitched-ad.ts\n';
+        await context.processM3U8(backupUrl, staleBackup, async () => new Response(clean(100)));
+        assert.equal(logs.some(line => line.includes('Backup stream has no live segments')), true);
+        assert.equal(stream.BackupEncodings, null);
+        assert.equal(messages.some(message => message.key === 'UboReloadPlayer'), true);
+    });
+
+    test('synthetic resilience: ' + file + ' still passes the end of the stream when every backup is gone', async () => {
+        const { context } = harness(file);
+        const stream = context.createStreamInfo('fixture', '');
+        const resolution = { Resolution: '1280x720', FrameRate: 30, Codecs: 'avc1.4d4028', Url: nativeUrl };
+        context.getAccessToken = async (channel, type) => new Response(JSON.stringify({
+            data: { streamPlaybackAccessToken: { signature: 'fixture', value: type } }
+        }));
+        const gone = async input => {
+            const url = new URL(String(input));
+            if (url.hostname === 'usher.ttvnw.net') {
+                return new Response('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1280x720\nhttps://fixture.invalid/ended.m3u8\n');
+            }
+            return new Response('#EXTM3U\n#EXT-X-ENDLIST\n');
+        };
+        const ended = await context.onFoundAd(stream, ads, false, gone, nativeUrl, resolution);
+        assert.equal(ended.includes('#EXT-X-ENDLIST'), true);
+        const missing = harness(file).context;
+        missing.getAccessToken = context.getAccessToken;
+        const missingStream = missing.createStreamInfo('fixture', '');
+        const notFound = await missing.onFoundAd(missingStream, ads, false, async () => new Response('', { status: 404 }), nativeUrl, resolution);
+        assert.equal(notFound, ads);
     });
 
     test('synthetic resilience: ' + file + ' allowlists only the Twitch GQL endpoint for worker fetches', async () => {

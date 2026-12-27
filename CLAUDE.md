@@ -137,7 +137,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 | Script | `@version` | Internal |
 |---|---|---|
 | vaft | 68.5.66 | 151 |
-| video-swap-new | 1.110 | 78 |
+| video-swap-new | 1.111 | 79 |
 | strip | 1.19 | 36 |
 | Brave helper | 1.3.11 | 15 |
 
@@ -250,8 +250,9 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 ## Current state (2026-12-26)
 
-**Unreleased** — vaft 68.5.66, video-swap-new 1.110, strip 1.19, Brave helper 1.3.11
+**Unreleased** — vaft 68.5.66, video-swap-new 1.111, strip 1.19, Brave helper 1.3.11
 - VAFT and video-swap-new neutralize FetchAds GQL payloads, hide leftover stitched-ad labels and verified ad-CDN videos/slots without covering the main player, video-swap-new skips a preroll early reload until a clean playlist exists, and VAFT logs the kept last-resort backup type. Live Retest #1 found an in-player feedback button could hide a player ancestor; that guard is in this unreleased version and still needs a live retest.
+- video-swap-new 1.111 skips the no-live-segments backup reload while an all-ad preroll still has no clean playlist cached. Synthetic only; the 1.110 live preroll reload has not been re-watched.
 - The browser extension is documented in its own README section. `npm run test:package` builds Chrome and Firefox zips named `TwitchAdSolutions-extension-<browser>-v<version>.zip`, and the release workflow attaches them. Userscript playback is unchanged.
 - Userscript `@namespace` is `https://github.com/xBandaku/TwitchAdSolutions`. Existing fork installs need a one-time reinstall.
 - Duplicate blockers skip whenever `window.twitchAdSolutionsVersion` is already set. Strip no longer overwrites that marker when it aborts. The Brave userscript skips only when `twitchBraveFixRetryVersion` is set, so it can still add GM retry after the uBlock diagnostic helper. The uBlock helper skips if either Brave marker is set and does not claim the retry slot.

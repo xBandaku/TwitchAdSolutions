@@ -36,7 +36,7 @@ twitch-videoad.js text/javascript
             return;
         }
     }
-    const ourTwitchAdSolutionsVersion = 78;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 79;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'uBlock Origin';
     console.log('[AD DEBUG] TwitchAdSolutions video-swap-new v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined') {
@@ -1172,6 +1172,8 @@ twitch-videoad.js text/javascript
                         }
                         // Check if the current playlist has live segments — if not, backup stream is dead
                         const hasLiveSegments = textStr.includes(LIVE_SIGNIFIER);
+                        const nativeHasLiveSegments = streamM3u8.includes(LIVE_SIGNIFIER);
+                        const neverCachedClean = !streamInfo.LastCleanNativeM3U8 && !(streamInfo.RecoverySegmentsAt);
                         // Independent slow-path max-wait escalation — ends the visible ad cycle even
                         // when marker bouncing keeps CleanPlaylistCount below threshold. Without this,
                         // the player can be wedged on backup indefinitely on channels where Twitch flips
@@ -1180,7 +1182,10 @@ twitch-videoad.js text/javascript
                         const adEndMaxWaitMs = 12000;
                         const elapsedSinceCandidate = Date.now() - streamInfo.PendingAdEndAt;
                         const slowPathReady = streamInfo.PendingAdEndAt > 0 && elapsedSinceCandidate >= adEndMaxWaitMs && streamInfo.HasAdvancedCleanPlaylist;
-                        if (streamInfo.CleanPlaylistCount >= 2 || !hasLiveSegments || slowPathReady) {
+                        // An all-ad preroll has MEDIA-SEQUENCE 0 and no ,live segments. Treating that as a
+                        // dead backup reloads into a fresh preroll and holds the later end-of-break reload.
+                        const stillAllAdPreroll = neverCachedClean && !nativeHasLiveSegments;
+                        if (!stillAllAdPreroll && (streamInfo.CleanPlaylistCount >= 2 || !hasLiveSegments || slowPathReady)) {
                             if (slowPathReady && streamInfo.CleanPlaylistCount < 2) {
                                 console.log('[AD DEBUG] Slow-path ad-end escalation — ' + (streamInfo.AdEndBounceCount || 0) + ' marker bounces, ' + (elapsedSinceCandidate / 1000).toFixed(1) + 's since first clean poll');
                             }
@@ -2288,7 +2293,7 @@ twitch-videoad.js text/javascript
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'video-swap-new', version: '1.110',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'video-swap-new', version: '1.111',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -2786,7 +2791,7 @@ twitch-videoad.js text/javascript
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('video-swap-new', '1.110');
+        initializeTASControls('video-swap-new', '1.111');
         if (document.getElementById('seventv-extension')) {
             console.log('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }
