@@ -24,7 +24,6 @@
 9. [Current state](#current-state-2026-12-26)
 10. [Keeping docs in sync](#keeping-docs-in-sync)
 11. [Git and PRs](#git-and-prs)
-12. [Agent skills](#agent-skills)
 
 ---
 
@@ -33,7 +32,7 @@
 | Area | Details |
 |---|---|
 | **Shipped code** | Plain browser JavaScript (ES2022). No build step, no bundler. Each script ships exactly as committed; install/update URLs point at `raw.githubusercontent.com/.../master`. |
-| **Dev tooling only** | Node 22/24, npm, ESLint 10 (+ `eslint-suppressions.json` baseline), Playwright 1.66 (Chromium/Firefox/WebKit), acorn (AST checks), Python 3 (Discord notify script + the release-archive test in `npm test`). |
+| **Dev tooling only** | Node 22/24, npm, ESLint 10 (+ `eslint-suppressions.json` baseline), Playwright 1.66 (Chromium/Firefox/WebKit), acorn (AST checks), Python 3 (the release-archive test in `npm test`). |
 
 ---
 
@@ -343,13 +342,3 @@ Older versions are in `CHANGELOG.md`.
 - **No attribution** in PRs or commits:
   - PR descriptions: leave out the hidden claude-projects-attribution comment, the "Requested by … · project thread" line, the "Generated with Claude Code" line, and any claude.ai session link.
   - Commit messages: leave out `Co-Authored-By: Claude` and `Claude-Session` trailers.
-
----
-
-## Agent skills
-
-| Topic | Rule | Details |
-|---|---|---|
-| **Issue tracker** | Issues and specs live in this repo's GitHub Issues. | `docs/agents/issue-tracker.md` |
-| **Triage labels** | Use the default Matt Pocock triage labels. | `docs/agents/triage-labels.md` |
-| **Domain docs** | Single-context layout with a root `GLOSSARY.md` and `docs/adr/`. | `docs/agents/domain.md` |

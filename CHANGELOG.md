@@ -1,5 +1,10 @@
 ## Unreleased
 
+- Unused Prettier config files and the generic `docs/agents/` guides are removed. Agent notes no longer point at those files, and the stack note lists Python only for the release-archive test in `npm test`.
+- Evidence classification: repository-only change. Playback scripts are unchanged.
+- Validation: `npm test` (28 captured, 255 legacy synthetic, 582 synthetic, 94 remaining), `npm run lint`, and `npm run test:package` passed. Browser fixtures were not run.
+- Versions: unchanged.
+
 - video-swap-new ignores player actions from a replaced worker or another channel, processes one playlist poll at a time, and drops recovery segments after 30 seconds. Backup membership is an exact URL lookup, unused stream URLs are pruned, and a clean poll only counts toward the end of a break when the playlist has advanced. The userscript now matches HTTPS Twitch pages and injects into the page. Worker GraphQL relays are limited to `https://gql.twitch.tv/gql`, and the ad-block banner is built with DOM APIs.
 - Evidence classification: synthetic edge case (preventive hardening). The stale-worker, serialized poll, recovery-cache, pruning, exact-URL, advancing-clean-poll and GQL allowlist paths are covered by `tests/video-swap-parity.test.js`. They fail against video-swap-new 1.106 and pass after the change. No live Twitch playback was used.
 - Validation: `npm test` (28 captured, 255 legacy synthetic, 483 synthetic, 89 remaining), `npm run lint`, and `npm run test:package` passed. Browser fixtures passed in Chromium and Firefox; the two WebKit vaft recovery fixtures also fail on master in this environment. Live capture and hidden-tab runs were not used.

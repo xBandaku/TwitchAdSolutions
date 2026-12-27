@@ -47,10 +47,10 @@ changing playback logic. This file covers the operational rules agents trip over
 - `CHANGELOG.md` is `## Unreleased` then `## vX.Y.Z (date)`. Releases are manual (`workflow_dispatch` on `release.yml`, `dry_run` defaults true) and read the version from `vaft/vaft.user.js` plus notes from the matching section or `Unreleased`.
 - Keep `README.md` in sync with behaviour/command/setup changes. Update `CLAUDE.md` "Current state" when it goes stale.
 - Branch prefixes are `fix/`, `feat/`, `test/`, `ci/`, `release/`; PRs target `master`. No attribution trailers or session links in commits/PRs.
-- Use `gh` for issues/PRs; conventions are in `docs/agents/issue-tracker.md`.
+- Use `gh` for issues/PRs.
 
 ## Style
 
-- 4 spaces, single quotes, semicolons, 120 columns. `.prettierrc.json` documents this but there is no prettier script; don't reformat whole files.
+- 4 spaces, single quotes, semicolons, 120 columns. Don't reformat whole files.
 - `eslint-suppressions.json` baselines existing violations; don't add entries to hide new ones.
 - vaft logs through `tasLog()` so lines reach bug reports (redacted on export); other scripts use `console.log`.
