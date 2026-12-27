@@ -239,7 +239,7 @@ for (const file of files) {
         assert.equal(messages.some(message => message.key === 'UboReloadPlayer'), true);
     });
 
-    test('synthetic resilience: ' + file + ' pauses instead of reloading when native finishes a preroll', async () => {
+    test('synthetic resilience: ' + file + ' waits for a clean-playlist reload when native finishes a preroll', async () => {
         const logs = [];
         const { context, messages } = harness(file, { console: { log: line => logs.push(String(line)), error() {} } });
         const stream = register(context, {
@@ -261,8 +261,8 @@ for (const file of files) {
         assert.equal(messages.some(message => message.key === 'UboReloadPlayer'), false);
         await context.processM3U8(backupUrl, prerollAds, async () => new Response(clean(101)));
         assert.equal(stream.BackupEncodings, null);
-        assert.equal(messages.some(message => message.key === 'UboPauseResumePlayer'), true);
-        assert.equal(messages.some(message => message.key === 'UboReloadPlayer'), false);
+        assert.equal(messages.some(message => message.key === 'UboReloadPlayer'), true);
+        assert.equal(messages.some(message => message.key === 'UboPauseResumePlayer'), false);
     });
 
     test('synthetic resilience: ' + file + ' still forces a reload when a midroll backup has no live segments', async () => {
