@@ -239,6 +239,32 @@ for (const file of files) {
         assert.equal(messages.some(message => message.key === 'UboReloadPlayer'), true);
     });
 
+    test('synthetic resilience: ' + file + ' pauses instead of reloading when native finishes a preroll', async () => {
+        const logs = [];
+        const { context, messages } = harness(file, { console: { log: line => logs.push(String(line)), error() {} } });
+        const stream = register(context, {
+            BackupEncodings: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1280x720\n' + backupUrl + '\n',
+            BackupVariantUrls: new Set([backupUrl])
+        });
+        context.StreamInfosByUrl[backupUrl] = stream;
+        stream.Urls.set(backupUrl, { Resolution: '1280x720', FrameRate: 30, Codecs: 'avc1.4d4028', Url: backupUrl });
+        const prerollAds = '#EXTM3U\n#EXT-X-DATERANGE:CLASS="twitch-stitched-ad",TYPE="PREROLL"\n#EXT-X-MEDIA-SEQUENCE:0\n'
+            + '#EXTINF:2.000,ad\nhttps://fixture.invalid/preroll-ad-0.ts\n';
+        for (const type of context.OPT_BACKUP_PLAYER_TYPES) stream.BackupEncodingsStatus.set(type, type === 'embed' ? 1 : 0);
+        stream.BackupSearchStartedAt = Date.now();
+        context.getAccessToken = async () => { throw new Error('Unexpected backup search'); };
+        assert.equal(stream.LastCleanNativeM3U8, null);
+        await context.processM3U8(backupUrl, prerollAds, async () => new Response(clean(100)));
+        assert.equal(logs.some(line => line.includes('Backup stream has no live segments')), false,
+            'Backup stream has no live segments reload fired when native finished a preroll');
+        assert.equal(stream.BackupEncodings !== null, true);
+        assert.equal(messages.some(message => message.key === 'UboReloadPlayer'), false);
+        await context.processM3U8(backupUrl, prerollAds, async () => new Response(clean(101)));
+        assert.equal(stream.BackupEncodings, null);
+        assert.equal(messages.some(message => message.key === 'UboPauseResumePlayer'), true);
+        assert.equal(messages.some(message => message.key === 'UboReloadPlayer'), false);
+    });
+
     test('synthetic resilience: ' + file + ' still forces a reload when a midroll backup has no live segments', async () => {
         const logs = [];
         const { context, messages } = harness(file, { console: { log: line => logs.push(String(line)), error() {} } });

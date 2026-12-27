@@ -1203,14 +1203,19 @@
                             || textStr.includes('PREROLL') || streamM3u8.includes('PREROLL')
                             || /^#EXT-X-MEDIA-SEQUENCE:0$/m.test(textStr) || /^#EXT-X-MEDIA-SEQUENCE:0$/m.test(streamM3u8);
                         const stillAllAdPreroll = neverCachedClean && !nativeHasLiveSegments && !nativeEnded && prerollEvidence;
-                        if (!stillAllAdPreroll && (streamInfo.CleanPlaylistCount >= 2 || !hasLiveSegments || slowPathReady)) {
+                        // After an initial preroll the backup can still have no ,live segments while native
+                        // has already resumed. Reloading then starts a second preroll, so wait for the
+                        // normal clean-playlist exit and resume in place.
+                        const initialPrerollExit = neverCachedClean && !nativeEnded;
+                        if (!stillAllAdPreroll && (streamInfo.CleanPlaylistCount >= 2 || (!hasLiveSegments && !initialPrerollExit) || slowPathReady)) {
                             if (slowPathReady && streamInfo.CleanPlaylistCount < 2) {
                                 console.log('[AD DEBUG] Slow-path ad-end escalation — ' + (streamInfo.AdEndBounceCount || 0) + ' marker bounces, ' + (elapsedSinceCandidate / 1000).toFixed(1) + 's since first clean poll');
                             }
-                            if (!hasLiveSegments) {
+                            if (!hasLiveSegments && !initialPrerollExit) {
                                 console.log('[AD DEBUG] Backup stream has no live segments — forcing immediate reload');
                             }
-                            console.log('No more ads on main stream. Stripped ' + streamInfo.NumStrippedAdSegments + ' ad segments. ' + (ReloadPlayerAfterAd ? 'Triggering player reload to go back to main stream...' : 'Resuming playback...'));
+                            const reloadAfterBreak = ReloadPlayerAfterAd && !initialPrerollExit;
+                            console.log('No more ads on main stream. Stripped ' + streamInfo.NumStrippedAdSegments + ' ad segments. ' + (reloadAfterBreak ? 'Triggering player reload to go back to main stream...' : 'Resuming playback...'));
                             // Only count toward false-positive guard if the m3u8 lacked high-confidence ad markers.
                             // Confirmed ads (with X-TV-TWITCH-AD-AD-SESSION-ID etc.) that produce 0 strips are real
                             // ads we successfully avoided via clean backup — not false positives.
@@ -1242,7 +1247,7 @@
                             streamInfo.LastCleanSequence = null;
                             streamInfo.LastCleanSignature = null;
                             streamInfo.HasAdvancedCleanPlaylist = false;
-                            postStreamMessage(streamInfo, {key: ReloadPlayerAfterAd ? 'UboReloadPlayer' : 'UboPauseResumePlayer'});
+                            postStreamMessage(streamInfo, {key: reloadAfterBreak ? 'UboReloadPlayer' : 'UboPauseResumePlayer'});
                         }
                     } else {
                         // Bounce-tolerant reset: keep PendingAdEndAt alive across short flips back to ad-marked
