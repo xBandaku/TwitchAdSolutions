@@ -70,7 +70,7 @@ export function neutralizeFetchAds(status: number, contentType: string, body: st
 }
 
 export function isFetchAdsRequest(url: string, body?: string): boolean {
-    if (!/gql\.twitch\.tv\/gql/i.test(url) && !url.includes('/gql')) return false;
+    if (!isGqlUrl(url)) return false;
     if (!body) return /FetchAdsService_FetchAds|fetchAds/i.test(url);
     return body.includes('FetchAdsService_FetchAds') || body.includes('fetchAds');
 }

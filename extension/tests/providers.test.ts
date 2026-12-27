@@ -5,10 +5,15 @@ import { LiveArchiveProvider } from '../src/core/providers/live-archive.ts';
 import { LocalBackupProvider } from '../src/core/providers/local-backup.ts';
 import { cleanMedia, jsonResponse, master, textResponse } from './helpers.ts';
 
+function requestUrl(input: RequestInfo | URL): URL {
+    return new URL(String(input));
+}
+
 function backupFetch(options: { ads?: boolean } = {}): typeof fetch {
     return (async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        if (url === 'https://gql.twitch.tv/gql') {
+        const parsed = requestUrl(input);
+        const url = parsed.href;
+        if (parsed.hostname === 'gql.twitch.tv' && parsed.pathname === '/gql') {
             const body = JSON.parse(String(init?.body || '{}'));
             assert.equal(init?.credentials, 'omit');
             assert.equal((init?.headers as Record<string, string>).Authorization, undefined);
@@ -16,8 +21,10 @@ function backupFetch(options: { ads?: boolean } = {}): typeof fetch {
                 return jsonResponse({ data: { streamPlaybackAccessToken: { signature: 'sig', value: 'tok' } } });
             }
         }
-        if (url.includes('usher.ttvnw.net/api/channel/hls/')) return textResponse(master, 200, url);
-        if (url.includes('video.ttvnw.net')) {
+        if (parsed.hostname === 'usher.ttvnw.net' && parsed.pathname.startsWith('/api/channel/hls/')) {
+            return textResponse(master, 200, url);
+        }
+        if (parsed.hostname === 'video.ttvnw.net') {
             const playlist = options.ads
                 ? cleanMedia.replace('#EXTINF:2.000,live', '#EXT-X-DATERANGE:CLASS="twitch-stitched-ad"\n#EXTINF:2.000,')
                 : cleanMedia;
@@ -44,13 +51,14 @@ test('LocalBackupProvider skips ad-laden backups', async () => {
 test('LiveArchiveProvider resolves a recording archive and fails cleanly on null or 403', async () => {
     const provider = new LiveArchiveProvider();
     const okFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        if (url === 'https://gql.twitch.tv/gql') {
+        const parsed = requestUrl(input);
+        const url = parsed.href;
+        if (parsed.hostname === 'gql.twitch.tv' && parsed.pathname === '/gql') {
             const body = JSON.parse(String(init?.body || '{}'));
             if (body.query) return jsonResponse({ data: { user: { stream: { archiveVideo: { id: '123', status: 'RECORDING' } } } } });
             return jsonResponse({ data: { videoPlaybackAccessToken: { signature: 'sig', value: 'vod' } } });
         }
-        if (url.includes('/vod/123.m3u8')) return textResponse(master, 200, url);
+        if (parsed.hostname === 'usher.ttvnw.net' && parsed.pathname === '/vod/123.m3u8') return textResponse(master, 200, url);
         return textResponse(cleanMedia, 200, url);
     }) as typeof fetch;
     const found = await provider.getManifest('streamerhouse', { fetchImpl: okFetch, now: () => 0 });
@@ -58,7 +66,8 @@ test('LiveArchiveProvider resolves a recording archive and fails cleanly on null
     assert.equal(found.playerType, 'live-archive');
 
     const missing = (async (input: RequestInfo | URL) => {
-        if (String(input) === 'https://gql.twitch.tv/gql') {
+        const parsed = requestUrl(input);
+        if (parsed.hostname === 'gql.twitch.tv' && parsed.pathname === '/gql') {
             return jsonResponse({ data: { user: { stream: { archiveVideo: null } } } });
         }
         throw new Error('no further requests');
@@ -66,8 +75,9 @@ test('LiveArchiveProvider resolves a recording archive and fails cleanly on null
     assert.equal(await provider.getManifest('streamerhouse', { fetchImpl: missing, now: () => 0 }), null);
 
     const forbidden = (async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        if (url === 'https://gql.twitch.tv/gql') {
+        const parsed = requestUrl(input);
+        const url = parsed.href;
+        if (parsed.hostname === 'gql.twitch.tv' && parsed.pathname === '/gql') {
             const body = JSON.parse(String(init?.body || '{}'));
             if (body.query) return jsonResponse({ data: { user: { stream: { archiveVideo: { id: '123', status: 'RECORDING' } } } } });
             return jsonResponse({ data: { videoPlaybackAccessToken: { signature: 'sig', value: 'vod' } } });

@@ -50,7 +50,7 @@ api.webRequest.onBeforeRequest.addListener(details => {
             tabUrl: tab.url || '',
             url: details.url,
             status: 200,
-            contentType: details.url.includes('.m3u8') ? 'application/vnd.apple.mpegurl' : 'application/json',
+            contentType: new URL(details.url).pathname.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : 'application/json',
             body,
             requestBody
         })).then(result => {

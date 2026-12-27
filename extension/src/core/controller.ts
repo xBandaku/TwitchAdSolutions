@@ -3,6 +3,7 @@ import {
     channelFromRequest,
     detectAds,
     dropLlHls,
+    isMediaPlaylistUrl,
     parsePlaylist,
     splicePlaylists,
     stripAdSegments,
@@ -63,7 +64,7 @@ export class ExtensionController {
     }
 
     async rewrite(request: RewriteRequest): Promise<RewriteResult> {
-        if (isGqlUrl(request.url) || request.url.includes('gql.twitch.tv')) {
+        if (isGqlUrl(request.url)) {
             const neutralized = neutralizeFetchAds(request.status, request.contentType, request.body);
             if (neutralized !== null) {
                 return { body: neutralized, changed: true, state: this.registry.get(request.tabId)?.state || 'LOCAL' };
@@ -71,7 +72,7 @@ export class ExtensionController {
             return { body: request.body, changed: false, state: this.registry.get(request.tabId)?.state || 'LOCAL' };
         }
 
-        if (!request.url.includes('.m3u8') || request.status !== 200) {
+        if (!isMediaPlaylistUrl(request.url) || request.status !== 200) {
             return { body: request.body, changed: false, state: this.registry.get(request.tabId)?.state || 'LOCAL' };
         }
 
