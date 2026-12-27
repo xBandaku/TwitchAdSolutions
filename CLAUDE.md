@@ -136,8 +136,8 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 | Script | `@version` | Internal |
 |---|---|---|
-| vaft | 68.5.65 | 150 |
-| video-swap-new | 1.109 | 77 |
+| vaft | 68.5.66 | 151 |
+| video-swap-new | 1.110 | 78 |
 | strip | 1.19 | 36 |
 | Brave helper | 1.3.11 | 15 |
 
@@ -172,7 +172,9 @@ These functions are serialized with `.toString()` into the worker blob and **can
 - `autoplay` (360p) is only a last-resort / fast-path backup in vaft and is **never pinned**.
 
 ### Overlay hiding
-- Only exact attribute selectors, with no parent walking. Currently `[data-test-selector="sda-wrapper"]`.
+- Stream display ads still use the exact selector `[data-test-selector="sda-wrapper"]`.
+- While a break is being blocked, stitched-ad labels (`video-ad-label`, `ad-banner-default-text`, `video-ad-countdown`) hide their banner container, never a node that contains the main player, chat, `.video-player` or `.tas-adblock-overlay`.
+- Separate ad `<video>` elements are matched when they are not the player and use a verified ad-CDN host (`media-amazon.com`, `2mdn.net`, `doubleclick.net`, `flashtalking.com`, `googlesyndication.com`, `amazon-adsystem.com`) or an ad aria-label. The "Leave feedback for this Ad" slot is hidden with them, except when that climb would hide the main player.
 - Broader hides (`.player-overlay-background`, ad-break text match) were removed because they hid real UI.
 
 ### Changelog
@@ -248,7 +250,8 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 ## Current state (2026-12-26)
 
-**Unreleased** — vaft 68.5.65, video-swap-new 1.109, strip 1.19, Brave helper 1.3.11
+**Unreleased** — vaft 68.5.66, video-swap-new 1.110, strip 1.19, Brave helper 1.3.11
+- VAFT and video-swap-new neutralize FetchAds GQL payloads, hide leftover stitched-ad labels and verified ad-CDN videos/slots without covering the main player, video-swap-new skips a preroll early reload until a clean playlist exists, and VAFT logs the kept last-resort backup type. Live Retest #1 found an in-player feedback button could hide a player ancestor; that guard is in this unreleased version and still needs a live retest.
 - The browser extension is documented in its own README section. `npm run test:package` builds Chrome and Firefox zips named `TwitchAdSolutions-extension-<browser>-v<version>.zip`, and the release workflow attaches them. Userscript playback is unchanged.
 - Userscript `@namespace` is `https://github.com/xBandaku/TwitchAdSolutions`. Existing fork installs need a one-time reinstall.
 - Duplicate blockers skip whenever `window.twitchAdSolutionsVersion` is already set. Strip no longer overwrites that marker when it aborts. The Brave userscript skips only when `twitchBraveFixRetryVersion` is set, so it can still add GM retry after the uBlock diagnostic helper. The uBlock helper skips if either Brave marker is set and does not claim the retry slot.
