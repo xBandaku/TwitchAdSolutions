@@ -37,7 +37,7 @@
 A third script, [strip](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/strip/strip.user.js), only removes ad segments and never switches streams, so playback stops until the break ends. It is userscript only and has no settings panel.
 
 > [!NOTE]
-> Playback can pause briefly or drop to 360p while an ad break runs. vaft tries to restore full quality when the break ends. During a blocked break the scripts also hide leftover ad labels and separate ad players that Twitch places beside the stream or in chat.
+> Playback can pause briefly or drop to 360p while an ad break runs. vaft tries to restore full quality when the break ends. During a blocked break the scripts also hide leftover ad labels and separate ad players that Twitch places beside the stream or in chat. Those hides stay on the ad slot and leave the browse page, navigation and main content visible.
 
 ### Userscript manager
 

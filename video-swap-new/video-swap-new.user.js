@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TwitchAdSolutions (video-swap-new)
 // @namespace    https://github.com/xBandaku/TwitchAdSolutions
-// @version      1.111
+// @version      1.112
 // @updateURL    https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/video-swap-new/video-swap-new.user.js
 // @downloadURL  https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/video-swap-new/video-swap-new.user.js
 // @description  Multiple solutions for blocking Twitch ads (video-swap-new)
@@ -48,7 +48,7 @@
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 79;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 80;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'userscript';
     console.log('[AD DEBUG] TwitchAdSolutions video-swap-new v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined') {
@@ -1844,14 +1844,35 @@
             if ((el.getAttribute?.('aria-label') || '') === 'Twitch video player') return true;
             return false;
         };
+        const pageShellSelector = 'main, nav, [role="main"], [role="navigation"], .root-scrollable';
+        const isPageShell = el => {
+            if (!el) return false;
+            const tag = String(el.tagName || '').toLowerCase();
+            if (tag === 'html' || tag === 'body' || tag === 'main' || tag === 'nav' || el.id === 'root') return true;
+            if (matchesSel(el, '.root-scrollable')) return true;
+            const role = el.getAttribute?.('role') || '';
+            return role === 'main' || role === 'navigation';
+        };
+        const containsPageShell = el => {
+            try { return !!el?.querySelector?.(pageShellSelector); } catch { return false; }
+        };
+        const isExplicitAdContainer = el => {
+            if (!el) return false;
+            if ((el.getAttribute?.('aria-label') || '') === 'Advertisement') return true;
+            if (String(el.getAttribute?.('data-a-target') || '').includes('ad-slot')) return true;
+            return el.id === 'directory-banner' || el.id === 'directory-rectangle';
+        };
         const climbSafeContainer = start => {
             let node = start;
+            if (isExplicitAdContainer(node)) return node;
             while (node?.parentElement) {
                 const parent = node.parentElement;
                 if (containsProtected(parent) || matchesSel(parent, 'body') || matchesSel(parent, '#root')
                     || matchesSel(parent, 'aside') || matchesSel(parent, '.channel-root__right-column')
-                    || matchesSel(parent, 'video') || matchesSel(parent, '.video-player')) break;
+                    || matchesSel(parent, 'video') || matchesSel(parent, '.video-player')
+                    || isPageShell(parent) || containsPageShell(parent)) break;
                 node = parent;
+                if (isExplicitAdContainer(node)) break;
             }
             return node;
         };
@@ -1871,7 +1892,7 @@
         const hideTracked = (el, list, marker) => {
             if (!el || el === primaryVideo || (primaryVideo && el.contains?.(primaryVideo))
                 || el.querySelector?.('[data-a-target="video-ref"], video[aria-label="Twitch video player"], .video-player, .tas-adblock-overlay, aside#live-page-chat, .chat-shell')
-                || containsProtected(el)) return false;
+                || containsProtected(el) || isPageShell(el) || containsPageShell(el)) return false;
             if (!el.dataset[marker]) {
                 el.dataset[marker] = '1';
                 saveDisplay(el);
@@ -1978,7 +1999,8 @@
         for (let i = 0; i < feedbackButtons.length; i++) {
             const button = feedbackButtons[i];
             const slot = climbSafeContainer(button);
-            const hidden = hideTracked(slot, hiddenSlots, 'tasAdSlotHidden')
+            const hideSlot = slot === button || isExplicitAdContainer(slot);
+            const hidden = (hideSlot && hideTracked(slot, hiddenSlots, 'tasAdSlotHidden'))
                 || (slot !== button && hideTracked(button, hiddenSlots, 'tasAdSlotHidden'));
             if (hidden) liveSlots.push(slot.dataset.tasAdSlotHidden ? slot : button);
         }
@@ -2316,7 +2338,7 @@
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'video-swap-new', version: '1.111',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'video-swap-new', version: '1.112',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -2814,7 +2836,7 @@
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('video-swap-new', '1.111');
+        initializeTASControls('video-swap-new', '1.112');
         if (document.getElementById('seventv-extension')) {
             console.log('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }
