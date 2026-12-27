@@ -47,6 +47,7 @@
 | `vaft/twitch-brave-fix(.user\|-ublock-origin).js` | Brave fingerprint helper, separate versioning |
 | `video-swap-new/*.user.js` + `*-ublock-origin.js` | Alternative backup-stream script (synced pair) |
 | `strip/strip.user.js` | Standalone segment stripper (no uBlock twin) |
+| `extension/` | Firefox + Chrome MV3 unpacked extension (TypeScript, own `package.json`) |
 
 **Tests and tooling**
 

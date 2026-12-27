@@ -1,0 +1,31 @@
+{
+    "manifest_version": 3,
+    "name": "TwitchAdSolutions",
+    "version": "0.1.0",
+    "description": "Blocks Twitch stitched ads with local backups, live archives, and an optional user-configured relay.",
+    "browser_specific_settings": {
+        "gecko": {
+            "id": "twitch-ad-solutions@xbandaku",
+            "strict_min_version": "109.0"
+        }
+    },
+    "permissions": ["storage", "webRequest", "webRequestBlocking", "tabs"],
+    "host_permissions": ["https://*.twitch.tv/*", "https://*.ttvnw.net/*", "https://gql.twitch.tv/*"],
+    "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+    "background": { "scripts": ["background.js"] },
+    "action": {
+        "default_title": "TwitchAdSolutions",
+        "default_popup": "popup.html"
+    },
+    "options_ui": { "page": "options.html", "open_in_tab": true },
+    "content_scripts": [
+        {
+            "matches": ["https://*.twitch.tv/*"],
+            "js": ["content.js"],
+            "run_at": "document_start"
+        }
+    ],
+    "content_security_policy": {
+        "extension_pages": "script-src 'self'; object-src 'self'"
+    }
+}

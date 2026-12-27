@@ -35,6 +35,11 @@
 
 A third script, [strip](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/strip/strip.user.js), only removes ad segments and never switches streams, so playback stops until the break ends. It is userscript only and has no settings panel.
 
+A Firefox and Chrome extension lives in [`extension/`](extension/README.md). Build it with `npm ci && npm run build` in that folder, then load `extension/dist/chrome` or `extension/dist/firefox` unpacked. It is separate from the userscripts; run one Twitch ad blocker at a time.
+
+> [!WARNING]
+> The browser extension is **experimental**. Use it at your own risk.
+
 > [!NOTE]
 > Playback can pause briefly or drop to 360p while an ad break runs. vaft tries to restore full quality when the break ends.
 

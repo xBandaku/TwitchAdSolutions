@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>TwitchAdSolutions options</title>
+    <link rel="stylesheet" href="popup.css">
+</head>
+<body class="options">
+    <h1>Options</h1>
+    <p>The BYO relay stays empty until you set one. No third-party relay is built in.</p>
+    <label class="row"><span>Pause blocking</span><input id="paused" type="checkbox"></label>
+    <label class="row"><span>Live archive fallback</span><input id="archive" type="checkbox"></label>
+    <label class="row"><span>Hide ad overlays</span><input id="overlays" type="checkbox"></label>
+    <label for="relay">BYO relay URL</label>
+    <input id="relay" type="text" placeholder="https:// or relay://" autocomplete="off">
+    <div class="actions">
+        <button id="save-relay" type="button">Save relay</button>
+        <button id="health" type="button">Health check</button>
+    </div>
+    <p id="health-result" class="muted">Relay is off until you enter a URL.</p>
+    <h2>Channel allowlist</h2>
+    <ul id="allowlist"></ul>
+    <script src="options.js"></script>
+</body>
+</html>

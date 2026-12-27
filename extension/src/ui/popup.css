@@ -1,0 +1,13 @@
+:root { color-scheme: light dark; font: 13px/1.4 system-ui, sans-serif; }
+body { margin: 0; min-width: 280px; padding: 12px; }
+body.options { max-width: 520px; margin: 24px auto; }
+h1 { font-size: 16px; margin: 0 0 4px; }
+h2 { font-size: 14px; margin: 16px 0 8px; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px 0; }
+label[for="relay"] { display: block; margin-top: 12px; }
+input[type="text"] { width: 100%; box-sizing: border-box; margin-top: 4px; padding: 6px; }
+.actions { display: flex; gap: 8px; margin-top: 8px; }
+button { padding: 6px 10px; }
+.muted { opacity: 0.75; }
+#channel { margin: 0 0 8px; opacity: 0.8; }
+footer { margin-top: 12px; }
