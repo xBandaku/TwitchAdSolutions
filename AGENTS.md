@@ -20,11 +20,11 @@ changing playback logic. This file covers the operational rules agents trip over
 | One test | `node --test --test-name-pattern="<title>" tests/vaft.test.js` |
 | Captured playlists only | `npm run test:captured` |
 | Browser fixtures | `npm run test:browser -- --project=chromium` |
-| Package | `npm run test:package` |
+| Package | `npm run test:package` (userscript checksums plus Chrome/Firefox extension zips) |
 
 - `npm test` runs `test:captured`, then `test:resilience` (`tests/test.js` plus the `synthetic resilience:` tests), then the remaining `tests/*.test.js` (project/sync/metadata/release tests). Run `test:captured` first when touching playlist parsing.
 - Windows PowerShell: use `npm.cmd` / `npx.cmd`; the shims are blocked by execution policy.
-- `npm test` needs Python 3 on PATH because `tests/release-workflow.test.js` shells out to `python`. `test:package` itself is Node-only.
+- `npm test` needs Python 3 on PATH because `tests/release-workflow.test.js` shells out to `python`. `test:package` itself is Node-only. It also builds the extension, so run `npm ci --ignore-scripts` in `extension/` first if that folder has no `node_modules`.
 - Run `npx playwright install` once for `test:browser`. Pull requests, master and releases run Chromium, Firefox and WebKit.
 - `TWITCH_TEST_SCRIPT_REF=<ref>` reads the shipped scripts from a git ref. `npm run test:regression -- <before-ref> <test-title-pattern> <expected-error>` asserts the selected tests fail before and pass after.
 - `npm run capture:playlist -- <channel> <out.json> [playerType] [v1|v2]` records a sanitized fixture. Playwright cannot emulate `document.hidden`; hidden-tab checks use `npm run live:background -- <channel>` (streamerhouse runs regular ads).

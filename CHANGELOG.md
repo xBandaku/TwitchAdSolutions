@@ -1,5 +1,8 @@
 ## Unreleased
 
+- The README now documents the browser extension in its own **Browser Extension (Experimental)** section, separate from the userscripts and uBlock Origin. It is described as a standalone Chrome and Firefox extension, not a userscript, and the primary install path is the prebuilt zip from GitHub Releases. `npm run test:package` builds `TwitchAdSolutions-extension-chrome-v<version>.zip` and `TwitchAdSolutions-extension-firefox-v<version>.zip` with `manifest.json` at the root of each archive, and the release workflow attaches both zips next to the existing assets. Evidence classification: repository-only change. Userscript playback is unchanged. Validation is `npm test`, `npm run lint`, `npm run test:package`, and the extension typecheck, build, lint and unit tests. Live unpacked installs from a published release zip were not watched.
+- Versions: unchanged.
+
 - A Firefox and Chrome MV3 extension is added under `extension/`. It neutralizes FetchAds responses, probes signed-out local backups, can fall back to a public live archive, and talks to a user-configured relay only when one is entered. Evidence classification: synthetic edge case (preventive hardening). The userscripts are unchanged. Validation is the extension's own typecheck, build, unit tests and lint, plus the repository `npm test`, `npm run lint` and `npm run test:package`. Live Twitch playback in the browsers was not watched.
 - Versions: unchanged.
 

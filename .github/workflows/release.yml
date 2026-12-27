@@ -38,9 +38,16 @@ jobs:
       with:
         node-version: '24'
         cache: npm
+        cache-dependency-path: |
+          package-lock.json
+          extension/package-lock.json
 
     - name: Install test dependencies
       run: npm ci --ignore-scripts
+
+    - name: Install extension dependencies
+      run: npm ci --ignore-scripts
+      working-directory: extension
 
     - name: Lint source and compile workflow scripts
       run: |
@@ -62,7 +69,7 @@ jobs:
     - name: Run browser recovery and worker tests
       run: npm run test:browser
 
-    - name: Package installable scripts and checksums
+    - name: Package installable scripts, extension zips, and checksums
       run: npm run test:package
 
     - name: Prepare release notes
@@ -143,7 +150,7 @@ jobs:
         {
           echo "Dry run for v$VERSION. No tag or release was created."
           echo
-          echo 'Assets: vaft.user.js, vaft-ublock-origin.js, script bundle, SHA256SUMS'
+          echo 'Assets: vaft.user.js, vaft-ublock-origin.js, script bundle, SHA256SUMS, Chrome extension zip, Firefox extension zip'
           echo
           cat "$RUNNER_TEMP/release-notes.md"
         } >> "$GITHUB_STEP_SUMMARY"
@@ -226,6 +233,8 @@ jobs:
           release-artifact/vaft/vaft.user.js
           release-artifact/vaft/vaft-ublock-origin.js
           release-artifact/TwitchAdSolutions-v${{ steps.release.outputs.version }}.zip
+          release-artifact/TwitchAdSolutions-extension-chrome-v${{ steps.release.outputs.version }}.zip
+          release-artifact/TwitchAdSolutions-extension-firefox-v${{ steps.release.outputs.version }}.zip
           release-artifact/SHA256SUMS
         fail_on_unmatched_files: true
         overwrite_files: false
