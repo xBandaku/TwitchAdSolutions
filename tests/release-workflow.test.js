@@ -90,6 +90,8 @@ test('publishing requires an explicit opt-in after unit tests', () => {
     assert.match(workflow, /release-artifact\/vaft\/vaft\.user\.js/);
     assert.match(workflow, /release-artifact\/vaft\/vaft-ublock-origin\.js/);
     assert.match(workflow, /release-artifact\/TwitchAdSolutions-v\$\{\{ steps\.release\.outputs\.version \}\}\.zip/);
+    assert.match(workflow, /release-artifact\/TwitchAdSolutions-extension-chrome-v\$\{\{ steps\.release\.outputs\.version \}\}\.zip/);
+    assert.match(workflow, /release-artifact\/TwitchAdSolutions-extension-firefox-v\$\{\{ steps\.release\.outputs\.version \}\}\.zip/);
     assert.match(workflow, /release-artifact\/SHA256SUMS/);
     assert.match(workflow, /fail_on_unmatched_files: true/);
     assert.doesNotMatch(workflow, /git (?:commit|push|tag) /);
@@ -104,6 +106,8 @@ test('publishing runs locked dependencies, the full Node suite, browsers and pac
         assert.ok(index > previous && index < publish, command);
         previous = index;
     }
+    const extensionInstall = workflow.indexOf('working-directory: extension');
+    assert.ok(extensionInstall > workflow.indexOf('run: npm ci --ignore-scripts') && extensionInstall < workflow.indexOf('run: npm test'));
     assert.doesNotMatch(workflow, /npm install -g/);
     assert.match(workflow, /if: \$\{\{ inputs\.dry_run \}\}\n\s+uses: actions\/upload-artifact/);
 });
@@ -176,6 +180,31 @@ test('release packaging normalizes line endings and verifies a repeatable bundle
     assert.deepEqual(entries, [...scripts.map(script => script.file), 'SHA256SUMS']);
     fs.appendFileSync(path.join(output, scripts[0].file), '\n// tampered fixture\n');
     assert.throws(build, /Checksum mismatch/);
+});
+
+test('release packaging writes loadable Chrome and Firefox extension zips', () => {
+    const { packageExtensionZips, readZip, zipName } = require('./package-extension');
+    const output = path.join(repository, 'extension-package');
+    const first = packageExtensionZips(output);
+    const version = first.version;
+    assert.equal(first.archives.length, 2);
+    for (const browser of ['chrome', 'firefox']) {
+        const name = zipName(browser, version);
+        const archive = path.join(output, name);
+        assert.equal(fs.existsSync(archive), true, name);
+        const entries = readZip(fs.readFileSync(archive));
+        const names = entries.map(entry => entry.name);
+        assert.ok(names.includes('manifest.json'), name + ' keeps manifest.json at the zip root');
+        assert.equal(names.some(entry => entry.includes('\\') || entry.startsWith(browser + '/')), false);
+        const manifest = JSON.parse(entries.find(entry => entry.name === 'manifest.json').data.toString('utf8'));
+        assert.equal(manifest.manifest_version, 3);
+        assert.equal(manifest.name, 'TwitchAdSolutions');
+    }
+    const chrome = fs.readFileSync(path.join(output, zipName('chrome', version)));
+    const firefox = fs.readFileSync(path.join(output, zipName('firefox', version)));
+    packageExtensionZips(output);
+    assert.deepEqual(fs.readFileSync(path.join(output, zipName('chrome', version))), chrome);
+    assert.deepEqual(fs.readFileSync(path.join(output, zipName('firefox', version))), firefox);
 });
 
 test('the current checkout prepares nonempty notes for its userscript version', () => {

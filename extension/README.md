@@ -3,9 +3,11 @@
 > [!WARNING]
 > This browser extension is **experimental**. Use it at your own risk.
 
-Firefox and Chrome MV3 build of the Twitch ad-blocking approach used by this repository. The userscripts in `vaft/`, `video-swap-new/` and `strip/` are unchanged.
+This is a **standalone Chrome and Firefox browser extension**. It is not a userscript. Do not install it in Violentmonkey, Tampermonkey, Userscripts, or any other userscript manager. Run only one Twitch ad blocker at a time.
 
-## Architecture
+The userscripts in `vaft/`, `video-swap-new/` and `strip/` are unchanged. This extension is a separate install path for Chrome, Brave, Edge, and Firefox.
+
+## What it does
 
 | Tier | What it does | Default |
 | --- | --- | --- |
@@ -18,7 +20,33 @@ Per tab the controller walks `LOCAL` → `LOCAL_BACKUP` → `LIVE_ARCHIVE` → `
 
 Firefox rewrites `.m3u8` and FetchAds responses with `webRequest.filterResponseData`. Chrome MV3 uses a thin MAIN-world `fetch` / `Worker` bridge and a service worker.
 
+## Install from Releases
+
+Prebuilt zips need no Node.js and no build step. This is the install path for normal browser use.
+
+1. Open the [GitHub Releases](https://github.com/xBandaku/TwitchAdSolutions/releases) page.
+2. Download `TwitchAdSolutions-extension-chrome-v….zip` for Chrome, Brave, or Edge, or `TwitchAdSolutions-extension-firefox-v….zip` for Firefox.
+3. Unzip it into an empty folder. `manifest.json` sits at the root of that folder.
+
+If a release does not list those zip files yet, build from source below.
+
+**Chrome, Brave, or Edge**
+
+1. Open `chrome://extensions`. In Edge, open `edge://extensions`. In Brave, open `brave://extensions`.
+2. Turn on **Developer mode**.
+3. Click **Load unpacked** and choose the unzipped folder.
+
+**Firefox**
+
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on**.
+3. Choose `manifest.json` in the unzipped folder.
+
+Firefox removes a temporary add-on when the browser restarts.
+
 ## Build from source
+
+Use this path when you are changing the extension, or when a release does not yet include the prebuilt zips.
 
 ```bash
 cd extension
@@ -29,20 +57,11 @@ npm test
 npm run lint
 ```
 
-`npm run build` writes unpacked extensions to `extension/dist/chrome/` and `extension/dist/firefox/`.
+`npm run build` writes unpacked extensions to `extension/dist/chrome/` and `extension/dist/firefox/`. From the repository root, `npm run test:package` builds those folders and writes the Chrome and Firefox zip files into `release-artifact/`.
 
-## Load unpacked
+**Chrome, Brave, or Edge:** load unpacked `extension/dist/chrome`.
 
-**Chrome**
-
-1. Open `chrome://extensions`.
-2. Turn on Developer mode.
-3. Load unpacked and choose `extension/dist/chrome`.
-
-**Firefox**
-
-1. Open `about:debugging#/runtime/this-firefox`.
-2. Load Temporary Add-on and choose `extension/dist/firefox/manifest.json`.
+**Firefox:** load temporary add-on `extension/dist/firefox/manifest.json`.
 
 ## Optional BYO relay
 

@@ -12,7 +12,7 @@
     "live:background": "node tests/background.js",
     "test:browser": "playwright test --config tests/playwright.config.js",
     "test:project": "node --test tests/project.test.js",
-    "test:package": "node tests/package.js"
+    "test:package": "node tests/package.js && node tests/package-extension.js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

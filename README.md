@@ -14,6 +14,7 @@
 
 <p align="center">
   <a href="#install">Install</a> ·
+  <a href="#browser-extension-experimental">Browser Extension</a> ·
   <a href="#settings">Settings</a> ·
   <a href="#troubleshooting">Troubleshooting</a> ·
   <a href="#development">Development</a> ·
@@ -34,11 +35,6 @@
 | twitch-brave-fix | [Install](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/twitch-brave-fix.user.js) | [Resource URL](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/twitch-brave-fix-ublock-origin.js) | You use Brave. Add it next to vaft or video-swap-new, not instead of them. |
 
 A third script, [strip](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/strip/strip.user.js), only removes ad segments and never switches streams, so playback stops until the break ends. It is userscript only and has no settings panel.
-
-A Firefox and Chrome extension lives in [`extension/`](extension/README.md). Build it with `npm ci && npm run build` in that folder, then load `extension/dist/chrome` or `extension/dist/firefox` unpacked. It is separate from the userscripts; run one Twitch ad blocker at a time.
-
-> [!WARNING]
-> The browser extension is **experimental**. Use it at your own risk.
 
 > [!NOTE]
 > Playback can pause briefly or drop to 360p while an ad break runs. vaft tries to restore full quality when the break ends.
@@ -78,6 +74,42 @@ If you already installed a userscript from this fork, remove it and install it a
 Remove the `twitch.tv##+js(twitch-videoad)` filter and the resource URL. Set `userResourcesLocation` back to `unset` only if no other custom resources are left.
 
 </details>
+
+---
+
+## Browser Extension (Experimental)
+
+This is a **standalone Chrome and Firefox browser extension**. It is not a userscript. Do not install it in Violentmonkey, Tampermonkey, Userscripts, or any other userscript manager. Run only one Twitch ad blocker at a time: turn off vaft, video-swap-new, strip, and any other Twitch ad blocker before you use the extension.
+
+> [!WARNING]
+> The browser extension is **experimental**. Use it at your own risk.
+
+It blocks local CSAI ads, Twitch `FetchAds` responses, and ad overlays. When the live playlist has ads, it swaps to a signed-out clean backup stream. On channels that keep a public recording, it can fall back to that live-archive VOD. A bring-your-own relay is optional, off until you enter a URL, and needs no account.
+
+### Install from GitHub Releases
+
+Prebuilt zips need no Node.js and no build step.
+
+1. Open the [GitHub Releases](https://github.com/xBandaku/TwitchAdSolutions/releases) page and download `TwitchAdSolutions-extension-chrome-v….zip` for Chrome, Brave, or Edge, or `TwitchAdSolutions-extension-firefox-v….zip` for Firefox.
+2. Unzip it into an empty folder. `manifest.json` sits at the root of that folder, so the folder is ready to load.
+
+If a release does not list those zip files yet, [build from source](extension/README.md#build-from-source).
+
+**Chrome, Brave, or Edge**
+
+1. Open `chrome://extensions`. In Edge, open `edge://extensions`. In Brave, open `brave://extensions`.
+2. Turn on **Developer mode**.
+3. Click **Load unpacked** and choose the unzipped folder.
+
+**Firefox**
+
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on**.
+3. Choose `manifest.json` in the unzipped folder.
+
+Firefox removes a temporary add-on when the browser restarts.
+
+Options, the optional relay, and building from source are in [`extension/README.md`](extension/README.md).
 
 ---
 
@@ -174,15 +206,17 @@ First check that the script is enabled and has the permissions it needs, that no
 
 ## Development
 
-Plain browser JavaScript with no build step; every script ships exactly as committed. [REQUIREMENTS.md](REQUIREMENTS.md) covers prerequisites and setup, including Windows.
+Plain browser JavaScript with no build step; every script ships exactly as committed. The browser extension is built separately from `extension/`. [REQUIREMENTS.md](REQUIREMENTS.md) covers prerequisites and setup, including Windows.
 
 ```sh
 npm ci --ignore-scripts
 npm test               # captured playlist replays, synthetic resilience checks, repository and sync tests
 npm run lint
 npm run test:browser   # offline Twitch fixtures in Chromium, Firefox and WebKit (run npx playwright install once)
-npm run test:package   # builds release-artifact/ with SHA256SUMS
+npm run test:package   # builds release-artifact/ with SHA256SUMS and the extension zips
 ```
+
+`npm run test:package` also builds the Chrome and Firefox extension zips. Run `npm ci --ignore-scripts` in `extension/` first if that folder has no `node_modules`.
 
 CI runs the tests on Node 24 (Ubuntu) and Node 22 (Windows) and the browser fixtures in Chromium, Firefox and WebKit on pull requests, master and releases. PRs that only touch Markdown run source lint only.
 

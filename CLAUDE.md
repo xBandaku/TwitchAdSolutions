@@ -47,7 +47,7 @@
 | `vaft/twitch-brave-fix(.user\|-ublock-origin).js` | Brave fingerprint helper, separate versioning |
 | `video-swap-new/*.user.js` + `*-ublock-origin.js` | Alternative backup-stream script (synced pair) |
 | `strip/strip.user.js` | Standalone segment stripper (no uBlock twin) |
-| `extension/` | Firefox + Chrome MV3 unpacked extension (TypeScript, own `package.json`) |
+| `extension/` | Firefox + Chrome MV3 unpacked extension (TypeScript, own `package.json`). Prebuilt zips ship on GitHub Releases. |
 
 **Tests and tooling**
 
@@ -58,7 +58,7 @@
 | `tests/test.js` | Legacy synthetic harness run by `test:resilience` |
 | `tests/browser.spec.js` | Offline Twitch fixtures in 3 browsers (`playwright.config.js`) |
 | `tests/fixtures/` | Captured playlist responses. **Never edit to fake a trigger.** |
-| `tests/capture.js` · `regression.js` · `package.js` · `benchmark.js` · `background.js` | Tooling behind the npm scripts |
+| `tests/capture.js` · `regression.js` · `package.js` · `package-extension.js` · `benchmark.js` · `background.js` | Tooling behind the npm scripts |
 
 **Repo infrastructure and docs**
 
@@ -91,7 +91,7 @@ npm run test:captured             # also: test:resilience, test:project
 ```bash
 npx playwright install            # once
 npm run test:browser [-- --project=chromium]
-npm run test:package              # writes release-artifact/ + SHA256SUMS
+npm run test:package              # writes release-artifact/ + SHA256SUMS + Chrome/Firefox extension zips
 ```
 
 **Live capture, regression and perf**
@@ -239,7 +239,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 - 🔗 **Synced pairs:** editing one file of a pair without the other fails `npm test`. Adding or removing a shipped script means updating `tests/scripts.js` (lint, packaging and sync tests all read it).
 - 🐍 **Python:** `npm test` fails on hosts that only have the Windows Store `python` alias, because `tests/release-workflow.test.js` runs `python`.
-- 🚀 **Release:** `workflow_dispatch` on `release.yml`, with `dry_run` defaulting to true. Jobs: `build` (read-only, runs all checks) → `publish` (write, skipped on dry run). Actions are pinned to commit SHAs. It reads the version from `vaft/vaft.user.js` (`x.y.z` only) and the notes from the matching or `Unreleased` CHANGELOG section.
+- 🚀 **Release:** `workflow_dispatch` on `release.yml`, with `dry_run` defaulting to true. Jobs: `build` (read-only, runs all checks) → `publish` (write, skipped on dry run). Actions are pinned to commit SHAs. It reads the version from `vaft/vaft.user.js` (`x.y.z` only) and the notes from the matching or `Unreleased` CHANGELOG section. Release assets are `vaft.user.js`, `vaft-ublock-origin.js`, `TwitchAdSolutions-v<version>.zip`, `SHA256SUMS`, `TwitchAdSolutions-extension-chrome-v<version>.zip` and `TwitchAdSolutions-extension-firefox-v<version>.zip`.
 - 🧪 **CI browsers:** `install-browsers.sh` installs apt deps every run (can't be cached cleanly) and only the Chromium headless shell. validate.yml caches `~/.cache/ms-playwright` per browser on the lockfile hash; release.yml deliberately uses no cache. Install steps have a 15-minute step timeout. The script adds `archive.ubuntu.com` when a runner image has no Ubuntu apt source (seen on AWS-hosted ubuntu-26.04), and runs `install-deps` under `sudo timeout` so a stalled apt-get is actually killed before the retry.
 - 👻 **Hidden pages:** Playwright can't test them (it reports pages as visible). Use `live:background`, which drives Chrome over CDP. Chrome counts a fully covered window as hidden and opens automatic PiP when a playing tab is hidden; `--no-auto-pip` is best effort.
 - 🧨 **Mixed sources:** Twitch's player reacts badly to mixed m3u8 sources (freezes, repeats, desync). Many recovery paths exist only to undo that. **Change timing constants with care.**
@@ -249,6 +249,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 ## Current state (2026-12-26)
 
 **Unreleased** — vaft 68.5.65, video-swap-new 1.109, strip 1.19, Brave helper 1.3.11
+- The browser extension is documented in its own README section. `npm run test:package` builds Chrome and Firefox zips named `TwitchAdSolutions-extension-<browser>-v<version>.zip`, and the release workflow attaches them. Userscript playback is unchanged.
 - Userscript `@namespace` is `https://github.com/xBandaku/TwitchAdSolutions`. Existing fork installs need a one-time reinstall.
 - Duplicate blockers skip whenever `window.twitchAdSolutionsVersion` is already set. Strip no longer overwrites that marker when it aborts. The Brave userscript skips only when `twitchBraveFixRetryVersion` is set, so it can still add GM retry after the uBlock diagnostic helper. The uBlock helper skips if either Brave marker is set and does not claim the retry slot.
 - Cached playlist probes keep active break state on timeout, network errors, 403, 5xx, 429 and invalid 200 bodies, and reset only on 404/410.
@@ -333,7 +334,7 @@ Older versions are in `CHANGELOG.md`.
 
   | Job | Runs |
   |---|---|
-  | Tests | Node 24 on Ubuntu (also builds the package), Node 22 on Windows |
+  | Tests | Node 24 on Ubuntu (also builds the package and extension zips), Node 22 on Windows |
   | Lint | Source lint, workflow lint |
   | Browser fixtures | Chromium, Firefox and WebKit on PRs, master pushes and in release.yml |
 

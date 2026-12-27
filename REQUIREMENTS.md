@@ -148,6 +148,7 @@ npx --no-install playwright install --with-deps
 | **Playwright browsers** | Playwright downloads its own Chromium, Firefox, and WebKit binaries to a per-user cache. An ordinary browser installation does not replace these binaries. Rerun the Playwright install command after updating Playwright. |
 | **Python** | Scripts use only the standard library. There are no pip packages to install and no Python `requirements.txt` is needed. |
 | **Everything else** | No database, account, API key, or environment-variable file is required for the offline checks. |
+| **Browser extension** | `npm run test:package` builds the Chrome and Firefox zips. If `extension/node_modules` is missing, run `npm ci --ignore-scripts` in `extension/` first. |
 
 ---
 
