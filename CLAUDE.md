@@ -136,8 +136,8 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 | Script | `@version` | Internal |
 |---|---|---|
-| vaft | 68.5.66 | 151 |
-| video-swap-new | 1.111 | 79 |
+| vaft | 68.5.67 | 152 |
+| video-swap-new | 1.112 | 80 |
 | strip | 1.19 | 36 |
 | Brave helper | 1.3.11 | 15 |
 
@@ -174,7 +174,7 @@ These functions are serialized with `.toString()` into the worker blob and **can
 ### Overlay hiding
 - Stream display ads still use the exact selector `[data-test-selector="sda-wrapper"]`.
 - While a break is being blocked, stitched-ad labels (`video-ad-label`, `ad-banner-default-text`, `video-ad-countdown`) hide their banner container, never a node that contains the main player, chat, `.video-player` or `.tas-adblock-overlay`.
-- Separate ad `<video>` elements are matched when they are not the player and use a verified ad-CDN host (`media-amazon.com`, `2mdn.net`, `doubleclick.net`, `flashtalking.com`, `googlesyndication.com`, `amazon-adsystem.com`) or an ad aria-label. The "Leave feedback for this Ad" slot is hidden with them, except when that climb would hide the main player.
+- Separate ad `<video>` elements are matched when they are not the player and use a verified ad-CDN host (`media-amazon.com`, `2mdn.net`, `doubleclick.net`, `flashtalking.com`, `googlesyndication.com`, `amazon-adsystem.com`) or an ad aria-label. The "Leave feedback for this Ad" slot is hidden with them, except when that climb would hide the main player, chat, `main`, `nav`, `.root-scrollable`, or another page landmark. An explicit ad container (`[aria-label="Advertisement"]`, `[data-a-target*="ad-slot"]`, `#directory-banner`, `#directory-rectangle`) stops the climb so browse pages stay visible.
 - Broader hides (`.player-overlay-background`, ad-break text match) were removed because they hid real UI.
 
 ### Changelog
@@ -250,7 +250,8 @@ These functions are serialized with `.toString()` into the worker blob and **can
 
 ## Current state (2026-12-26)
 
-**Unreleased** — vaft 68.5.66, video-swap-new 1.111, strip 1.19, Brave helper 1.3.11
+**Unreleased** — vaft 68.5.67, video-swap-new 1.112, strip 1.19, Brave helper 1.3.11
+- VAFT 68.5.67 and video-swap-new 1.112 stop hiding browse pages when they collapse a directory ad slot (#131). The climb stops on `#directory-banner`, `#directory-rectangle` and other explicit ad containers, and hides refuse `main`, `nav`, `.root-scrollable` and nodes that contain those landmarks. Confirmed live as a blank `/directory` page on 68.5.66; the patched scripts still need a live retest.
 - VAFT and video-swap-new neutralize FetchAds GQL payloads, hide leftover stitched-ad labels and verified ad-CDN videos/slots without covering the main player, video-swap-new skips a preroll early reload until a clean playlist exists, and VAFT logs the kept last-resort backup type. Live Retest #1 found an in-player feedback button could hide a player ancestor; that guard is in this unreleased version and still needs a live retest.
 - video-swap-new 1.111 skips the no-live-segments backup reload during an initial preroll, including after native resumes live video, and still reloads on the clean-playlist exit. That skip held live on `chess` and `caedrel` on 2026-12-27.
 - The browser extension is documented in its own README section. `npm run test:package` builds Chrome and Firefox zips named `TwitchAdSolutions-extension-<browser>-v<version>.zip`, and the release workflow attaches them. Userscript playback is unchanged.
