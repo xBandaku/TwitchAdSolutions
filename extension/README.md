@@ -1,5 +1,8 @@
 # TwitchAdSolutions browser extension
 
+> [!WARNING]
+> This browser extension is **experimental**. Use it at your own risk.
+
 Firefox and Chrome MV3 build of the Twitch ad-blocking approach used by this repository. The userscripts in `vaft/`, `video-swap-new/` and `strip/` are unchanged.
 
 ## Architecture
