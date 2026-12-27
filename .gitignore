@@ -5,3 +5,5 @@ test-results/
 __pycache__/
 release-artifact/
 background-runs/
+extension/node_modules/
+extension/dist/

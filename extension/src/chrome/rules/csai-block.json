@@ -1,0 +1,11 @@
+[
+    {
+        "id": 1,
+        "priority": 1,
+        "action": { "type": "block" },
+        "condition": {
+            "urlFilter": "||edge.ads.twitch.tv^",
+            "resourceTypes": ["xmlhttprequest", "media", "other", "script", "image", "sub_frame"]
+        }
+    }
+]

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>TwitchAdSolutions</title>
+    <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+    <header>
+        <h1>TwitchAdSolutions</h1>
+        <p id="channel">No Twitch tab</p>
+    </header>
+    <section>
+        <div class="row"><span>State</span><strong id="state">Clean</strong></div>
+        <label class="row"><span>Pause on this browser</span><input id="paused" type="checkbox"></label>
+        <label class="row"><span>Allow ads on this channel</span><input id="allow" type="checkbox"></label>
+        <label class="row"><span>Live archive fallback</span><input id="archive" type="checkbox"></label>
+        <label class="row"><span>Hide ad overlays</span><input id="overlays" type="checkbox"></label>
+    </section>
+    <section>
+        <label for="relay">BYO relay URL</label>
+        <input id="relay" type="text" placeholder="https:// or relay://" autocomplete="off">
+        <div class="actions">
+            <button id="save-relay" type="button">Save relay</button>
+            <button id="health" type="button">Health check</button>
+        </div>
+        <p id="health-result" class="muted">Relay is off until you enter a URL.</p>
+    </section>
+    <footer>
+        <a id="options" href="options.html" target="_blank">Options</a>
+    </footer>
+    <script src="popup.js"></script>
+</body>
+</html>

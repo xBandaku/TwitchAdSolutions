@@ -1,5 +1,8 @@
 ## Unreleased
 
+- A Firefox and Chrome MV3 extension is added under `extension/`. It neutralizes FetchAds responses, probes signed-out local backups, can fall back to a public live archive, and talks to a user-configured relay only when one is entered. Evidence classification: synthetic edge case (preventive hardening). The userscripts are unchanged. Validation is the extension's own typecheck, build, unit tests and lint, plus the repository `npm test`, `npm run lint` and `npm run test:package`. Live Twitch playback in the browsers was not watched.
+- Versions: unchanged.
+
 - Unused Prettier config files and the generic `docs/agents/` guides are removed. Agent notes no longer point at those files, and the stack note lists Python only for the release-archive test in `npm test`.
 - Evidence classification: repository-only change. Playback scripts are unchanged.
 - Validation: `npm test` (28 captured, 255 legacy synthetic, 582 synthetic, 94 remaining), `npm run lint`, and `npm run test:package` passed. Browser fixtures were not run.
