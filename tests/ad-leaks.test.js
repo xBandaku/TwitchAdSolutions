@@ -212,7 +212,7 @@ for (const file of mainFiles) {
         banner.appendChild(label);
         player.appendChild(banner);
         const chat = element('div', { className: 'chat-shell' });
-        const slot = element('div', { className: 'ad-slot' });
+        const slot = element('div', { className: 'ad-slot', attributes: { 'aria-label': 'Advertisement' } });
         slot.style.display = 'block';
         const adVideo = element('video', { currentSrc: 'https://gcdn.2mdn.net/ad.mp4', muted: false, paused: false });
         adVideo.style.display = 'inline';
@@ -448,6 +448,54 @@ for (const file of mainFiles) {
         }
         assert.equal(grid.style.display, 'grid');
         assert.equal(sibling.style.display, 'block');
+        assert.equal(feedback.dataset.tasAdSlotHidden, '1');
+        assert.equal(feedback.style.display, 'none');
+    });
+
+    test('synthetic resilience: ' + file + ' keeps a directory grid visible when it holds a hidden ad video', () => {
+        const { document, element, body } = makeDom();
+        const root = element('div', { id: 'root' });
+        const appShell = element('div', { className: 'app-shell' });
+        const nav = element('nav');
+        const main = element('main');
+        const scroller = element('div', { className: 'root-scrollable' });
+        const grid = element('div', { className: 'directory-grid' });
+        grid.style.display = 'grid';
+        const sibling = element('div', { className: 'browse-card' });
+        sibling.style.display = 'block';
+        const card = element('div', { className: 'browse-card' });
+        card.style.display = 'block';
+        const inner = element('div', { className: 'card-body' });
+        const deeper = element('div', { className: 'card-actions' });
+        const adVideo = element('video', { currentSrc: 'https://gcdn.2mdn.net/ad.mp4', muted: false, paused: false });
+        adVideo.style.display = 'inline';
+        const feedback = element('button', { attributes: { 'aria-label': 'Leave feedback for this Ad' } });
+        deeper.appendChild(feedback);
+        inner.appendChild(adVideo);
+        inner.appendChild(deeper);
+        card.appendChild(inner);
+        grid.appendChild(sibling);
+        grid.appendChild(card);
+        scroller.appendChild(grid);
+        main.appendChild(scroller);
+        appShell.appendChild(nav);
+        appShell.appendChild(main);
+        root.appendChild(appShell);
+        body.appendChild(root);
+        const bindings = file.startsWith('vaft/')
+            ? { document, cachedPlayerRootDiv: null, loggedSdaHide: false, playerBufferState: { inAdBreak: false }, isActivelyStrippingAds: false }
+            : { document };
+        const { context } = harness(file, bindings);
+        context.hideTwitchAdOverlays();
+        for (const node of [root, appShell, nav, main, scroller, grid, sibling, card, inner, deeper]) {
+            assert.notEqual(node.style.display, 'none');
+            assert.equal(node.dataset.tasAdSlotHidden, undefined);
+        }
+        assert.equal(grid.style.display, 'grid');
+        assert.equal(sibling.style.display, 'block');
+        assert.equal(card.style.display, 'block');
+        assert.equal(adVideo.dataset.tasAdHidden, '1');
+        assert.equal(adVideo.style.display, 'none');
         assert.equal(feedback.dataset.tasAdSlotHidden, '1');
         assert.equal(feedback.style.display, 'none');
     });
