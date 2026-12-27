@@ -37,7 +37,7 @@ twitch-videoad.js text/javascript
         }
     }
     'use strict';
-    const ourTwitchAdSolutionsVersion = 150;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 151;// Used to prevent conflicts with outdated versions of the scripts
     const TAS_INSTALL_METHOD = 'uBlock Origin';
     tasLog('[AD DEBUG] TwitchAdSolutions vaft v' + ourTwitchAdSolutionsVersion + ' loading');
     if (typeof window.twitchAdSolutionsVersion !== 'undefined') {
@@ -2595,10 +2595,7 @@ twitch-videoad.js text/javascript
                                     // loop would engage even when a clean alternate was available on another
                                     // player type.
                                     if (m3u8HasAds && playerTypeIndex >= playerTypesToTry.length - 1) {
-                                        if (!streamInfo.LoggedLastResortThisBreak) {
-                                            streamInfo.LoggedLastResortThisBreak = true;
-                                            tasLog('[AD DEBUG] All backup player types ad-laden — taking ' + playerType + ' as last-resort fallback (strip+recovery path will engage)');
-                                        }
+                                        streamInfo.TookLastResortThisSearch = true;
                                         backupPlayerType = playerType;
                                         backupM3u8 = m3u8Text;
                                         postStreamMessage(streamInfo, { key: 'TASDiagnostic', event: 'backup-selected', playerType, quality: backupQuality, durationMs: Date.now() - backupSearchStart });
@@ -2633,6 +2630,11 @@ twitch-videoad.js text/javascript
                 backupPlayerType = streamInfo.ActiveBackupPlayerType;
                 backupM3u8 = activeResortM3u8;
             }
+            if (streamInfo.TookLastResortThisSearch && backupM3u8 && !streamInfo.LoggedLastResortThisBreak) {
+                streamInfo.LoggedLastResortThisBreak = true;
+                tasLog('[AD DEBUG] All backup player types ad-laden — taking ' + backupPlayerType + ' as last-resort fallback (strip+recovery path will engage)');
+            }
+            streamInfo.TookLastResortThisSearch = false;
             if (backupM3u8) {
                 streamInfo.AllBackupsAdLaden = backupHasAds(backupM3u8) && playerTypesToTry.every(type => streamInfo.LoggedBackupAdsByType?.has(type));
             }
@@ -3934,6 +3936,86 @@ twitch-videoad.js text/javascript
         if (!cachedPlayerRootDiv || !cachedPlayerRootDiv.isConnected) {
             cachedPlayerRootDiv = document.querySelector('.video-player');
         }
+        const blockingBreak = !!(typeof playerBufferState !== 'undefined' && playerBufferState?.inAdBreak)
+            || (typeof isActivelyStrippingAds !== 'undefined' && isActivelyStrippingAds);
+        const hiddenStitched = hideTwitchAdOverlays.hiddenStitched || (hideTwitchAdOverlays.hiddenStitched = []);
+        const hiddenSlots = hideTwitchAdOverlays.hiddenSlots || (hideTwitchAdOverlays.hiddenSlots = []);
+        const primaryVideo = document.querySelector('[data-a-target="video-ref"] video')
+            || document.querySelector('video[aria-label="Twitch video player"]')
+            || null;
+        const protectedSelector = '[data-a-target="video-ref"], video[aria-label="Twitch video player"], .video-player, .tas-adblock-overlay, aside#live-page-chat, .chat-shell';
+        const matchesSel = (node, selector) => {
+            if (!node) return false;
+            if (typeof node.matches === 'function') {
+                try { if (node.matches(selector)) return true; } catch {}
+            }
+            if (selector.startsWith('.') && String(node.className || '').split(/\s+/).includes(selector.slice(1))) return true;
+            if (selector.startsWith('#') && node.id === selector.slice(1)) return true;
+            if (selector === 'aside' && String(node.tagName || '').toLowerCase() === 'aside') return true;
+            if (selector === 'aside#live-page-chat' && String(node.tagName || '').toLowerCase() === 'aside' && node.id === 'live-page-chat') return true;
+            if (selector === 'body' && String(node.tagName || '').toLowerCase() === 'body') return true;
+            if (selector === 'video' && String(node.tagName || '').toLowerCase() === 'video') return true;
+            return false;
+        };
+        const containsProtected = el => {
+            if (!el) return true;
+            if (el === primaryVideo) return true;
+            try { if (primaryVideo && typeof el.contains === 'function' && el.contains(primaryVideo)) return true; } catch {}
+            try { if (el.querySelector?.(protectedSelector)) return true; } catch {}
+            if (matchesSel(el, '.video-player') || matchesSel(el, '.chat-shell') || matchesSel(el, '.tas-adblock-overlay')
+                || matchesSel(el, 'aside#live-page-chat')) return true;
+            if ((el.getAttribute?.('data-a-target') || '') === 'video-ref') return true;
+            if ((el.getAttribute?.('aria-label') || '') === 'Twitch video player') return true;
+            return false;
+        };
+        const climbSafeContainer = start => {
+            let node = start;
+            while (node?.parentElement) {
+                const parent = node.parentElement;
+                if (containsProtected(parent) || matchesSel(parent, 'body') || matchesSel(parent, '#root')
+                    || matchesSel(parent, 'aside') || matchesSel(parent, '.channel-root__right-column')
+                    || matchesSel(parent, 'video') || matchesSel(parent, '.video-player')) break;
+                node = parent;
+            }
+            return node;
+        };
+        const saveDisplay = el => {
+            if (el.dataset.tasPrevDisplay !== undefined) return;
+            el.dataset.tasPrevDisplay = el.style.display || '';
+            el.dataset.tasPrevDisplayPriority = el.style.getPropertyPriority?.('display') || '';
+        };
+        const restoreDisplay = el => {
+            const prev = el.dataset.tasPrevDisplay;
+            const priority = el.dataset.tasPrevDisplayPriority;
+            delete el.dataset.tasPrevDisplay;
+            delete el.dataset.tasPrevDisplayPriority;
+            if (prev) el.style.setProperty('display', prev, priority || '');
+            else el.style.removeProperty('display');
+        };
+        const hideTracked = (el, list, marker) => {
+            if (!el || el === primaryVideo || (primaryVideo && el.contains?.(primaryVideo))
+                || el.querySelector?.('[data-a-target="video-ref"], video[aria-label="Twitch video player"], .video-player, .tas-adblock-overlay, aside#live-page-chat, .chat-shell')
+                || containsProtected(el)) return false;
+            if (!el.dataset[marker]) {
+                el.dataset[marker] = '1';
+                saveDisplay(el);
+                list.push(el);
+            }
+            el.style.setProperty('display', 'none', 'important');
+            return true;
+        };
+        const hideSafe = (candidate, fallback, list, marker) => {
+            if (hideTracked(candidate, list, marker)) return;
+            if (fallback && fallback !== candidate) hideTracked(fallback, list, marker);
+        };
+        const restoreTracked = (list, marker) => {
+            while (list.length) {
+                const el = list.pop();
+                if (!el?.dataset?.[marker]) continue;
+                delete el.dataset[marker];
+                restoreDisplay(el);
+            }
+        };
         // Hide stream display ad (SDA) wrapper
         const sdaElements = document.querySelectorAll('[data-test-selector="sda-wrapper"]');
         for (let i = 0; i < sdaElements.length; i++) {
@@ -3946,51 +4028,91 @@ twitch-videoad.js text/javascript
                 }
             }
         }
-        // Separate video-ad guard (mirrors GosuDRM/TTV-AB v12.0.1-12.0.8 — issue #249): since
-        // July 2026 Twitch renders standalone <video> ad elements beside the player and in chat
-        // — a second "player" with a Play-ad button. They are delivered outside the m3u8, so
-        // neither segment stripping nor backup-swapping touches them.
-        // Matched ONLY on the Amazon ad-CDN host. That is the safety property: the live stream is
-        // fed by MediaSource and always carries a blob: URL, so the primary player can never match
-        // this test. The player-owned element is skipped as a second, independent guard.
-        // Muted + paused as well as hidden — a display:none <video> still plays audio (TTV-AB v12.0.7).
-        const primaryVideo = playerForMonitoringBuffering?.player?.getHTMLVideoElement?.();
+        if (blockingBreak) {
+            const labels = document.querySelectorAll('[data-a-target="video-ad-label"], [data-test-selector="ad-banner-default-text"], [data-a-target="video-ad-countdown"]');
+            for (let i = 0; i < labels.length; i++) {
+                hideSafe(climbSafeContainer(labels[i]), labels[i], hiddenStitched, 'tasStitchedHidden');
+            }
+        } else {
+            restoreTracked(hiddenStitched, 'tasStitchedHidden');
+        }
+        // Separate video-ad guard stays active on every tick, including outstream ads with no stitched markers.
+        const twitchOwnedHost = host => {
+            host = String(host || '').toLowerCase();
+            return host === 'twitch.tv' || host.endsWith('.twitch.tv') || host.endsWith('.ttvnw.net');
+        };
+        const adCdnHost = host => {
+            host = String(host || '').toLowerCase();
+            return ['media-amazon.com', '2mdn.net', 'doubleclick.net', 'flashtalking.com', 'googlesyndication.com', 'amazon-adsystem.com']
+                .some(suffix => host === suffix || host.endsWith('.' + suffix));
+        };
+        const adAriaText = value => typeof value === 'string' && value !== 'Twitch video player'
+            && /\b(?:ads?|advertisement|sponsored)\b/i.test(value);
+        const videoHasAdAria = vid => {
+            if (adAriaText(vid.getAttribute?.('aria-label') || '')) return true;
+            const labelledBy = vid.getAttribute?.('aria-labelledby') || '';
+            if (!labelledBy) return false;
+            return labelledBy.split(/\s+/).some(id => {
+                const node = document.getElementById?.(id);
+                return node && (adAriaText(node.getAttribute?.('aria-label')) || adAriaText(node.textContent));
+            });
+        };
+        const isPlayerOwnedVideo = vid => {
+            if (vid === primaryVideo) return true;
+            if ((vid.getAttribute?.('aria-label') || '') === 'Twitch video player') return true;
+            try { if (vid.closest?.('[data-a-target="video-ref"]')) return true; } catch {}
+            return false;
+        };
+        const separateAdMatch = vid => {
+            if (vid !== primaryVideo && isPlayerOwnedVideo(vid)) return '';
+            if (vid === primaryVideo) return '';
+            const vidSrc = vid.currentSrc || vid.src || vid.getAttribute?.('src') || '';
+            let host = '';
+            if (/^https?:/i.test(vidSrc)) {
+                try { host = new URL(vidSrc, document.location.href).hostname.toLowerCase(); } catch {}
+            }
+            if (host && adCdnHost(host)) return host;
+            if (videoHasAdAria(vid) && !(host && twitchOwnedHost(host))) return host || 'aria';
+            return '';
+        };
         const allVideos = document.getElementsByTagName('video');
         for (let i = 0; i < allVideos.length; i++) {
             const vid = allVideos[i];
-            let adHost = '';
-            try {
-                const vidSrc = vid.currentSrc || vid.getAttribute('src') || '';
-                if (vidSrc && !vidSrc.startsWith('blob:')) {
-                    const host = new URL(vidSrc, document.location.href).hostname.toLowerCase();
-                    if (host === 'media-amazon.com' || host.endsWith('.media-amazon.com')) {
-                        adHost = host;
-                    }
-                }
-            } catch {}
-            if (adHost && vid !== primaryVideo) {
-                // Re-assert every tick rather than marking once: a React re-render can drop the
-                // inline style while keeping the element, and a one-shot marker would never re-hide it.
+            const adHost = vid !== primaryVideo ? separateAdMatch(vid) : '';
+            if (adHost) {
                 if (!vid.dataset.tasAdHidden) {
-                    // '1', not '': dataset returns the empty string as-is, which is falsy —
-                    // the dedup, the restore branch and getPlayerVideoElement() would all misread it.
                     vid.dataset.tasWasMuted = vid.muted ? '1' : '0';
                     vid.dataset.tasAdHidden = '1';
+                    saveDisplay(vid);
                     tasLog('[AD DEBUG] Hidden separate Twitch video ad (' + adHost + ') — issue #249');
                 }
                 vid.style.setProperty('display', 'none', 'important');
                 try { vid.muted = true; if (!vid.paused) vid.pause(); } catch {}
-            } else if (vid.dataset.tasAdHidden && !adHost) {
-                // Twitch RECYCLES <video> nodes: an element that held an ad can later be handed real
-                // content. Without this it would stay display:none + muted forever — invisible content.
-                // Deliberately not gated on the primary check, so an element promoted to primary is
-                // still restored. Mirrors TTV-AB v12.0.2 ("safely restores videos that Twitch reuses").
+            } else if (vid.dataset.tasAdHidden) {
                 const wasMuted = vid.dataset.tasWasMuted === '1';
                 delete vid.dataset.tasAdHidden;
                 delete vid.dataset.tasWasMuted;
-                vid.style.removeProperty('display');
+                restoreDisplay(vid);
                 try { vid.muted = wasMuted; } catch {}
                 tasLog('[AD DEBUG] Restored recycled <video> — source is no longer an ad (#249)');
+            }
+        }
+        const liveSlots = [];
+        const feedbackButtons = document.querySelectorAll('button[aria-label="Leave feedback for this Ad"]');
+        for (let i = 0; i < feedbackButtons.length; i++) {
+            const button = feedbackButtons[i];
+            const slot = climbSafeContainer(button);
+            const hidden = hideTracked(slot, hiddenSlots, 'tasAdSlotHidden')
+                || (slot !== button && hideTracked(button, hiddenSlots, 'tasAdSlotHidden'));
+            if (hidden) liveSlots.push(slot.dataset.tasAdSlotHidden ? slot : button);
+        }
+        for (let i = hiddenSlots.length - 1; i >= 0; i--) {
+            if (!liveSlots.includes(hiddenSlots[i])) {
+                const el = hiddenSlots.splice(i, 1)[0];
+                if (el?.dataset?.tasAdSlotHidden) {
+                    delete el.dataset.tasAdSlotHidden;
+                    restoreDisplay(el);
+                }
             }
         }
     }
@@ -4031,10 +4153,8 @@ twitch-videoad.js text/javascript
                 adBlockDiv.P.textContent = 'Blocking' + (data.isMidroll ? ' midroll' : '') + ' ads' + (data.isStrippingAdSegments ? ' (stripping)' : '') + (data.activeBackupPlayerType === 'live-recording' ? ' — playing the recording of this stream, a little behind live' : data.activeBackupPlayerType ? ' (' + data.activeBackupPlayerType + ')' : '');// + (data.numStrippedAdSegments > 0 ? ` (${data.numStrippedAdSegments})` : '');
                 adBlockDiv.style.display = data.hasAds && playerBufferState.isLive ? 'block' : 'none';
             }
-            if (data.hasAds) {
-                hideTwitchAdOverlays();
-            }
         }
+        try { hideTwitchAdOverlays(); } catch {}
     }
     // Twitch's error screen ("Error #2000") stays up until the viewer clicks it. If it is still there 6s after the player's
     // PlayerError event and nothing plays, reload once, at most every 5 minutes. From ryanbr 68.5.138 (GiginoTV/Twitch-Adblock).
@@ -4645,6 +4765,32 @@ twitch-videoad.js text/javascript
         }
         return true;
     }
+    function gqlRequestHasFetchAds(body) {
+        if (typeof body !== 'string' || !body.includes('FetchAdsService_FetchAds')) return false;
+        let parsed;
+        try { parsed = JSON.parse(body); } catch { return false; }
+        return (Array.isArray(parsed) ? parsed : [parsed]).some(operation => operation?.operationName === 'FetchAdsService_FetchAds');
+    }
+    async function neutralizeFetchAdsResponse(response) {
+        if (!response || response.status !== 200) return response;
+        let text;
+        try { text = await response.clone().text(); } catch { return response; }
+        let parsed;
+        try { parsed = JSON.parse(text); } catch { return response; }
+        let changed = false;
+        for (const entry of Array.isArray(parsed) ? parsed : [parsed]) {
+            if (entry?.data?.fetchAds && entry.data.fetchAds.ads != null) {
+                entry.data.fetchAds.ads = null;
+                changed = true;
+            }
+        }
+        if (!changed) return response;
+        const headers = new Headers(response.headers);
+        headers.delete('content-length');
+        headers.delete('content-encoding');
+        tasLog('[AD DEBUG] Neutralized FetchAdsService_FetchAds response');
+        return new Response(JSON.stringify(parsed), { status: response.status, statusText: response.statusText, headers });
+    }
     function hookFetch() {
         tasLog('[AD DEBUG] Window fetch hook installed');
         let hasLoggedHeaders = false;
@@ -4699,17 +4845,31 @@ twitch-videoad.js text/javascript
                         hasLoggedHeaders = true;
                         tasLog('[AD DEBUG] GQL headers captured — DeviceId: ' + (GQLDeviceID ? 'yes' : 'no') + ', Auth: ' + (AuthorizationHeader ? 'yes' : 'no') + ', Integrity: ' + (ClientIntegrityHeader ? 'yes' : 'no'));
                     }
-                    if (ForceAccessTokenPlayerType && typeof init?.body === 'string') {
-                        const body = rewritePlaybackBody(init.body);
-                        if (body !== null) return realFetch.call(this, url, { ...init, body });
-                    } else if (ForceAccessTokenPlayerType && url instanceof Request && init?.body == null
-                        && url.method !== 'GET' && url.method !== 'HEAD'
-                        && /^(?:application\/(?:[^;]+\+)?json|text\/plain)(?:;|$)/i.test(url.headers.get('content-type') || '')) {
+                    const fetchThis = this;
+                    const finishGql = async (requestBody, fetchPromise) => {
+                        const response = await fetchPromise;
+                        return gqlRequestHasFetchAds(requestBody) ? neutralizeFetchAdsResponse(response) : response;
+                    };
+                    if (typeof init?.body === 'string') {
+                        let nextInit = init;
+                        if (ForceAccessTokenPlayerType) {
+                            const body = rewritePlaybackBody(init.body);
+                            if (body !== null) nextInit = { ...init, body };
+                        }
+                        if (nextInit !== init || gqlRequestHasFetchAds(init.body)) {
+                            return finishGql(init.body, realFetch.call(fetchThis, url, nextInit));
+                        }
+                    } else if (url instanceof Request && init?.body == null
+                        && url.method !== 'GET' && url.method !== 'HEAD') {
                         return (async () => {
                             let text;
-                            try { text = await url.clone().text(); } catch { return realFetch.call(this, url, init); }
-                            const body = rewritePlaybackBody(text);
-                            return realFetch.call(this, url, body === null ? init : { ...init, body });
+                            try { text = await url.clone().text(); } catch { return realFetch.call(fetchThis, url, init); }
+                            let nextInit = init;
+                            if (ForceAccessTokenPlayerType) {
+                                const body = rewritePlaybackBody(text);
+                                if (body !== null) nextInit = { ...init, body };
+                            }
+                            return finishGql(text, realFetch.call(fetchThis, url, nextInit));
                         })();
                     }
                 }
@@ -4805,7 +4965,7 @@ twitch-videoad.js text/javascript
     }
     function getTASDiagnosticState() {
         if (typeof window === 'undefined') return null;
-        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.65',
+        return window.__tasDiagnostics || (window.__tasDiagnostics = { script: 'vaft', version: '68.5.66',
             startedAt: Date.now(), events: [], current: { backup: 'none', quality: 'unknown', recovery: 'none', inAdBreak: false }, render() {} });
     }
     function getTASDiagnostics() {
@@ -5376,7 +5536,7 @@ twitch-videoad.js text/javascript
         window.twitchAdSolutionsTools = { openSettings: show, diagnostics: getTASDiagnostics };
     }
     function onContentLoaded() {
-        initializeTASControls('vaft', '68.5.65');
+        initializeTASControls('vaft', '68.5.66');
         if (document.getElementById('seventv-extension')) {
             tasLog('[AD DEBUG] Warning: 7TV extension detected — may cause black screen or buffering issues. If you experience problems, try disabling 7TV.');
         }
