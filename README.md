@@ -25,6 +25,8 @@
 
 ## Install
 
+The latest release is [v68.5.67](https://github.com/xBandaku/TwitchAdSolutions/releases/tag/v68.5.67), which includes versioned downloads of vaft, both extension builds, the full archive and `SHA256SUMS`. The links in the table below install the current files from `master`.
+
 > [!IMPORTANT]
 > Run one Twitch ad blocker at a time. Remove any older TwitchAdSolutions install before adding a new one.
 
@@ -32,9 +34,9 @@
 | --- | --- | --- | --- |
 | ⭐ **vaft** | [Install](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/vaft.user.js) | [Resource URL](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/vaft-ublock-origin.js) | Start here. |
 | video-swap-new | [Install](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/video-swap-new/video-swap-new.user.js) | [Resource URL](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/video-swap-new/video-swap-new-ublock-origin.js) | vaft misbehaves for you. It uses a different backup-stream implementation. |
-| twitch-brave-fix | [Install](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/twitch-brave-fix.user.js) | [Resource URL](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/twitch-brave-fix-ublock-origin.js) | You use Brave. Add it next to vaft or video-swap-new, not instead of them. |
+| twitch-brave-fix | [Install](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/twitch-brave-fix.user.js) | [Resource URL](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/vaft/twitch-brave-fix-ublock-origin.js) | You use Brave. Add it next to vaft or video-swap-new, not instead of them. The userscript version covers more than the uBlock Origin version. |
 
-A third script, [strip](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/strip/strip.user.js), only removes ad segments and never switches streams, so playback stops until the break ends. It is userscript only and has no settings panel.
+A fourth script, [strip](https://raw.githubusercontent.com/xBandaku/TwitchAdSolutions/master/strip/strip.user.js), only removes ad segments and never switches streams, so playback stops until the break ends. It is userscript only and has no settings panel.
 
 > [!NOTE]
 > Playback can pause briefly or drop to 360p while an ad break runs. vaft tries to restore full quality when the break ends. During a blocked break the scripts also hide leftover ad labels and separate ad players that Twitch places beside the stream or in chat. Those hides stay on the ad slot and leave the browse page, navigation and main content visible.
@@ -90,7 +92,7 @@ It blocks local CSAI ads, Twitch `FetchAds` responses, and ad overlays. When the
 
 Prebuilt zips need no Node.js and no build step.
 
-1. Open the [GitHub Releases](https://github.com/xBandaku/TwitchAdSolutions/releases) page and download `TwitchAdSolutions-extension-chrome-v….zip` for Chrome, Brave, or Edge, or `TwitchAdSolutions-extension-firefox-v….zip` for Firefox.
+1. From [v68.5.67](https://github.com/xBandaku/TwitchAdSolutions/releases/tag/v68.5.67), download [`TwitchAdSolutions-extension-chrome-v68.5.67.zip`](https://github.com/xBandaku/TwitchAdSolutions/releases/download/v68.5.67/TwitchAdSolutions-extension-chrome-v68.5.67.zip) for Chrome, Brave, or Edge, or [`TwitchAdSolutions-extension-firefox-v68.5.67.zip`](https://github.com/xBandaku/TwitchAdSolutions/releases/download/v68.5.67/TwitchAdSolutions-extension-firefox-v68.5.67.zip) for Firefox.
 2. Unzip it into an empty folder. `manifest.json` sits at the root of that folder, so the folder is ready to load.
 
 If a release does not list those zip files yet, [build from source](extension/README.md#build-from-source).
@@ -109,7 +111,7 @@ If a release does not list those zip files yet, [build from source](extension/RE
 
 Firefox removes a temporary add-on when the browser restarts.
 
-Options, the optional relay, and building from source are in [`extension/README.md`](extension/README.md).
+Its toolbar popup can pause the extension, allow ads on the current channel, switch the live archive fallback and overlay hiding, and save a relay URL. Options, the optional relay, and building from source are in [`extension/README.md`](extension/README.md).
 
 ---
 
@@ -216,9 +218,9 @@ npm run test:browser   # offline Twitch fixtures in Chromium, Firefox and WebKit
 npm run test:package   # builds release-artifact/ with SHA256SUMS and the extension zips
 ```
 
-`npm run test:package` also builds the Chrome and Firefox extension zips. Run `npm ci --ignore-scripts` in `extension/` first if that folder has no `node_modules`.
+`npm run test:package` also builds the Chrome and Firefox extension zips. It runs `npm ci --ignore-scripts` in `extension/` automatically if esbuild is not installed there.
 
-CI runs the tests on Node 24 (Ubuntu) and Node 22 (Windows) and the browser fixtures in Chromium, Firefox and WebKit on pull requests, master and releases. PRs that only touch Markdown run source lint only.
+CI runs the tests on Node 24 (Ubuntu) and Node 22 (Windows) and the browser fixtures in Chromium, Firefox and WebKit on pull requests and code pushes to master. The release workflow runs the tests on Node 24 (Ubuntu) along with the browser fixtures. PRs that only touch Markdown run source lint only.
 
 <details>
 <summary>Live testing</summary>
